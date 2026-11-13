@@ -22,7 +22,10 @@ const T = {
     category: 'Kategorie', unit: 'Einheit', threshold: 'Mindestmenge', stock: 'Bestand', thresholdHint: '0 = kein Vorrat führen',
     save: 'Speichern', cancel: 'Abbrechen', delete: 'Löschen', confirmDelete: x => `„${x}“ wirklich löschen?`, close: 'Fertig',
     editCategories: 'Kategorien bearbeiten', newCategory: 'Neue Kategorie', confirmDeleteCategory: x => `Kategorie „${x}“ löschen? Die Produkte bleiben erhalten.`,
-    addProduct: '+ Produkt', fillIcons: n => `Fehlende Symbole ergänzen (${n})`, iconsFilled: n => `${n} Symbole ergänzt.`,
+    addProduct: '+ Produkt', allIcons: 'Alle Symbole', fewerIcons: 'Weniger Symbole',
+    cleanup: 'Aussortieren', cleanupHint: 'Tippe alles an, was ihr nie braucht, und lösche es dann auf einmal.', selectAll: 'alle', selectNone: 'keine',
+    deleteSelected: n => `${n} löschen`, confirmDeleteMany: n => `${n} ${n === 1 ? 'Produkt' : 'Produkte'} endgültig aus dem Sortiment löschen?`, deletedMany: n => `${n} gelöscht.`,
+    fillIcons: n => `Fehlende Symbole ergänzen (${n})`, iconsFilled: n => `${n} Symbole ergänzt.`,
     language: 'Sprache', theme: 'Design', themeSystem: 'System', themeLight: 'Hell', themeDark: 'Dunkel',
     household: 'Haushalt', members: 'Mitglieder', invite: 'Einladungscode erstellen', inviteHint: 'Code an die andere Person schicken. Gilt 7 Tage und einmal.',
     shareInvite: 'Einladung senden', copied: 'Einladung kopiert – jetzt z. B. in WhatsApp einfügen.',
@@ -55,7 +58,10 @@ const T = {
     category: 'Categoría', unit: 'Unidad', threshold: 'Cantidad mínima', stock: 'Existencias', thresholdHint: '0 = no controlar',
     save: 'Guardar', cancel: 'Cancelar', delete: 'Eliminar', confirmDelete: x => `¿Eliminar «${x}»?`, close: 'Listo',
     editCategories: 'Editar categorías', newCategory: 'Nueva categoría', confirmDeleteCategory: x => `¿Eliminar la categoría «${x}»? Los productos se conservan.`,
-    addProduct: '+ Producto', fillIcons: n => `Completar iconos (${n})`, iconsFilled: n => `${n} iconos completados.`,
+    addProduct: '+ Producto', allIcons: 'Todos los iconos', fewerIcons: 'Menos iconos',
+    cleanup: 'Quitar productos', cleanupHint: 'Toca lo que nunca necesitáis y elimínalo todo de una vez.', selectAll: 'todos', selectNone: 'ninguno',
+    deleteSelected: n => `Eliminar ${n}`, confirmDeleteMany: n => `¿Eliminar ${n} ${n === 1 ? 'producto' : 'productos'} del catálogo para siempre?`, deletedMany: n => `${n} eliminados.`,
+    fillIcons: n => `Completar iconos (${n})`, iconsFilled: n => `${n} iconos completados.`,
     language: 'Idioma', theme: 'Tema', themeSystem: 'Sistema', themeLight: 'Claro', themeDark: 'Oscuro',
     household: 'Hogar', members: 'Miembros', invite: 'Crear código de invitación', inviteHint: 'Envía el código a la otra persona. Vale 7 días y una vez.',
     shareInvite: 'Enviar invitación', copied: 'Invitación copiada – pégala p. ej. en WhatsApp.',
@@ -87,7 +93,7 @@ const state = {
   theme: store.get('theme') || 'system',
   tab: store.get('tab') || 'list',
   shopping: store.get('shopping') === '1',
-  household: null, user: null, categories: [], products: new Map(), members: [], invite: null, live: false
+  select: null, household: null, user: null, categories: [], products: new Map(), members: [], invite: null, live: false
 };
 const t = (k, ...a) => { const v = T[state.lang][k] ?? T.de[k]; return typeof v === 'function' ? v(...a) : v; };
 const label = x => (x && (x[state.lang] || x.de || x.es)) || '';
@@ -120,6 +126,7 @@ function supabaseBackend() {
     },
     async save(table, rows) { must(await sb.from('cesta_' + table).upsert(rows)); },
     async remove(table, id) { must(await sb.from('cesta_' + table).delete().eq('id', id)); },
+    async removeMany(table, ids) { must(await sb.from('cesta_' + table).delete().in('id', ids)); },
     async clear(h) {
       must(await sb.from('cesta_products').delete().eq('household_id', h));
       must(await sb.from('cesta_categories').delete().eq('household_id', h));
@@ -154,6 +161,7 @@ function demoBackend() {
       write(d);
     },
     async remove(table, id) { const d = read(); d[table] = d[table].filter(x => x.id !== id); write(d); },
+    async removeMany(table, ids) { const d = read(), drop = new Set(ids); d[table] = d[table].filter(x => !drop.has(x.id)); write(d); },
     async clear() { write({ categories: [], products: [] }); },
     async createInvite() { return 'DEMO1234'; },
     async join() { throw new Error('Demo'); },
@@ -181,6 +189,11 @@ async function erase(table, id) {
   if (table === 'products') state.products.delete(id); else state.categories = state.categories.filter(c => c.id !== id);
   render();
   try { await db.remove(table, id); } catch (e) { console.error(e); failed(); }
+}
+async function eraseMany(table, ids) {
+  for (const id of ids) state.products.delete(id);
+  render();
+  try { await db.removeMany(table, ids); } catch (e) { console.error(e); failed(); }
 }
 function failed() {
   toast(t('saveFailed'));
@@ -413,13 +426,31 @@ function viewStock(all) {
 function viewCatalog(all) {
   const q = norm($('#search').value);
   const items = all.filter(p => !q || norm(p.de).includes(q) || norm(p.es).includes(q)).sort(byName);
+  if (state.select) return viewCleanup(items);
   return `<div class="actions"><button class="btn" data-action="new-product">${esc(t('addProduct'))}</button>
       <button class="btn" data-action="categories">${esc(t('editCategories'))}</button>
+      <button class="btn" data-action="select-start">🗑 ${esc(t('cleanup'))}</button>
       ${all.some(p => p.emoji === GENERIC) ? `<button class="btn" data-action="fill-icons">${esc(t('fillIcons', all.filter(p => p.emoji === GENERIC).length))}</button>` : ''}</div>`
     + grouped(items).map(g => groupHtml(g, p => `<div class="row">
       <button class="tap" data-action="edit" data-id="${p.id}"><span class="emoji">${esc(p.emoji)}</span>
         <span class="name">${esc(label(p))}<small>${esc(state.lang === 'de' ? p.es : p.de)}</small></span></button>
       <button class="icon-btn" data-action="${p.on_list ? 'unlist' : 'list'}" data-id="${p.id}" aria-label="${esc(t('add'))}">${p.on_list ? '🧺' : '＋'}</button></div>`)).join('');
+}
+
+// Aussortieren: mehrere Produkte antippen und auf einmal löschen.
+function viewCleanup(items) {
+  const sel = state.select, n = sel.size;
+  return `<p class="muted cleanup-hint">${esc(t('cleanupHint'))}</p>` + grouped(items).map(g => {
+    const all = g.items.every(p => sel.has(p.id));
+    const ids = g.items.map(p => p.id).join(' ');
+    return `<div class="group"><h2 class="with-btn"><span>${esc(g.cat ? label(g.cat) : t('noCategory'))}</span>
+      <button type="button" class="link-btn" data-action="select-group" data-ids="${ids}" data-on="${all ? '' : '1'}">${esc(t(all ? 'selectNone' : 'selectAll'))}</button></h2>
+      <div class="card">${g.items.map(p => `<div class="row${sel.has(p.id) ? ' picked' : ''}">
+        <button class="tap" data-action="select" data-id="${p.id}"><span class="check">${sel.has(p.id) ? '✓' : ''}</span>
+          <span class="emoji">${esc(p.emoji)}</span><span class="name">${esc(label(p))}<small>${esc(state.lang === 'de' ? p.es : p.de)}</small></span></button></div>`).join('')}</div></div>`;
+  }).join('')
+    + `<div class="select-bar"><button class="btn" data-action="select-end">${esc(t('cancel'))}</button>
+      <button class="btn primary" data-action="delete-selected"${n ? '' : ' disabled'}>🗑 ${esc(t('deleteSelected', n))}</button></div>`;
 }
 
 function viewSettings() {
@@ -559,6 +590,9 @@ function openProduct(p, isNew = false) {
       <label>${esc(t('nameDe'))}<input name="de" value="${esc(p.de)}" required></label>
     </div>
     <div class="emoji-picks" id="emoji-picks"></div>
+    <button type="button" class="link-btn" data-sheet="all-icons" style="justify-self:start;margin-top:-6px">${esc(t('allIcons'))} ▾</button>
+    <div class="emoji-all" id="emoji-all" hidden>${(window.CESTA_PALETTE || []).map(([de, es, list]) => `<div><small>${esc(state.lang === 'es' ? es : de)}</small>
+      <div class="emoji-picks">${list.split(' ').map(e => `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join('')}</div></div>`).join('')}</div>
     <label>${esc(t('nameEs'))}<input name="es" value="${esc(p.es)}"></label>
     <label>${esc(t('category'))}<select name="category_id">${opts([['', t('noCategory')], ...sortedCats().map(c => [c.id, label(c)])], p.category_id || '')}</select></label>
     <div class="two">
@@ -586,7 +620,9 @@ function openProduct(p, isNew = false) {
   let emojiTouched = !isNew && p.emoji !== GENERIC, catTouched = !isNew;
   const drawPicks = () => {
     $('#emoji-picks').innerHTML = iconPicks(f.de.value, f.es.value, f.category_id.value || null).map(e =>
-      `<button type="button" data-emoji="${esc(e)}" class="${e === f.emoji.value.trim() ? 'on' : ''}">${esc(e)}</button>`).join('');
+      `<button type="button" data-emoji="${esc(e)}">${esc(e)}</button>`).join('');
+    const cur = f.emoji.value.trim();
+    sheetForm.querySelectorAll('[data-emoji]').forEach(b => b.classList.toggle('on', b.dataset.emoji === cur));
   };
   sheetForm.oninput = e => {
     if (e.target.name === 'emoji') emojiTouched = true;
@@ -604,6 +640,11 @@ function openProduct(p, isNew = false) {
     if (pickBtn) { f.emoji.value = pickBtn.dataset.emoji; emojiTouched = true; drawPicks(); return; }
     const a = e.target.dataset.sheet;
     if (a === 'cancel') sheet.close();
+    if (a === 'all-icons') {
+      const box = $('#emoji-all');
+      box.hidden = !box.hidden;
+      e.target.textContent = `${t(box.hidden ? 'allIcons' : 'fewerIcons')} ${box.hidden ? '▾' : '▴'}`;
+    }
     if (a === 'delete' && confirm(t('confirmDelete', label(p)))) { sheet.close(); erase('products', p.id); }
   };
   sheet.showModal();
@@ -735,7 +776,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-action],[data-tab]');
   if (!b || b.closest('#sheet')) return;
   if (b.dataset.tab) {
-    state.tab = b.dataset.tab; store.set('tab', state.tab);
+    state.tab = b.dataset.tab; store.set('tab', state.tab); state.select = null;
     $('#search').value = ''; $('#suggestions').hidden = true;
     render(); scrollTo(0, 0);
     return;
@@ -774,6 +815,18 @@ document.addEventListener('click', async e => {
     }
     case 'categories': openCategories(); break;
     case 'fill-icons': fillIcons(); break;
+    case 'select-start': state.select = new Set(); render(); scrollTo(0, 0); break;
+    case 'select-end': state.select = null; render(); break;
+    case 'select': state.select.has(p.id) ? state.select.delete(p.id) : state.select.add(p.id); render(); break;
+    case 'select-group': for (const id of b.dataset.ids.split(' ')) b.dataset.on ? state.select.add(id) : state.select.delete(id); render(); break;
+    case 'delete-selected': {
+      const ids = [...state.select].filter(id => state.products.has(id));
+      if (!ids.length || !confirm(t('confirmDeleteMany', ids.length))) break;
+      state.select = null;
+      await eraseMany('products', ids);
+      toast(t('deletedMany', ids.length));
+      break;
+    }
     case 'invite': try { state.invite = await db.createInvite(); render(); } catch (err) { toast(err.message); } break;
     case 'share-invite': shareInvite(); break;
     case 'join': {
