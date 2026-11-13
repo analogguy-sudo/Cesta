@@ -818,9 +818,20 @@ function toast(msg) {
 
 addEventListener('online', renderSync);
 addEventListener('offline', renderSync);
+// Beim Zurückkehren in die App prüfen, ob das Konto inzwischen in einem anderen Haushalt ist (z. B. per Code beigetreten).
+async function refreshHousehold() {
+  const h = await db.household();
+  if (h !== state.household) {
+    state.household = h;
+    db.subscribe(h, onRemote, ok => { state.live = ok; renderSync(); });
+    state.members = await db.members();
+  }
+  await loadData();
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (state.household) loadData().catch(() => {});
+  if (state.household) refreshHousehold().catch(() => {});
   if (state.shopping) keepAwake(true);
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyChrome);

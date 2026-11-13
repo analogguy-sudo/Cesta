@@ -74,6 +74,7 @@ window.CESTA_ICONS = [
   ['🧄', 2, 'knoblauch ajo'],
   ['🍄', 2, 'champignon pilz seta champinon'],
   ['🍆', 2, 'aubergine berenjena'],
+  ['🫜', 2, 'beete bete remolacha radieschen rabano rettich ingwer jengibre'],
   ['🫛', 2, 'erbse guisante bohnengrun judia'],
   ['🌿', 2, 'kraut krauter petersilie perejil basilikum albahaca koriander cilantro'],
   // Milchprodukte & Eier
