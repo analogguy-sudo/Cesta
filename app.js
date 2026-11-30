@@ -234,7 +234,7 @@ function iconPicks(de, es, catId) {
   const guess = guessFor(de, es);
   const i = window.CESTA_DEFAULTS.categories.findIndex(([n]) => norm(n) === norm(state.categories.find(c => c.id === catId)?.de));
   const fromCat = ICONS.filter(x => x.cat === i).map(x => x.emoji);
-  return [...new Set([guess?.emoji, categoryIcon(catId), ...fromCat].filter(Boolean))].slice(0, 18);
+  return [...new Set([guess?.emoji, categoryIcon(catId), ...fromCat].filter(Boolean))].slice(0, 48);
 }
 
 function fillIcons() {
