@@ -37,7 +37,22 @@ const T = {
     importDone: 'Sicherung eingespielt.', importBad: 'Diese Datei ist keine Cesta-Sicherung.',
     account: 'Konto', logout: 'Abmelden', demo: 'Demo – Daten nur in diesem Browser',
     live: 'live', offline: 'offline', saveFailed: 'Speichern fehlgeschlagen – wird neu geladen.',
-    units: { pack: 'Pkg.', piece: 'Stk.', kg: 'kg', g: 'g', l: 'l', ml: 'ml', bottle: 'Fl.', can: 'Dose' }
+    units: { pack: 'Pkg.', piece: 'Stk.', kg: 'kg', g: 'g', l: 'l', ml: 'ml', bottle: 'Fl.', can: 'Dose' },
+    tabRecipes: 'Rezepte', searchRecipes: 'Rezepte durchsuchen …', back: 'Rezepte',
+    emptyRecipes: 'Noch keine Rezepte.', emptyRecipesHint: 'Lege dein erstes Rezept an oder probiere das Beispiel.',
+    addRecipe: '+ Rezept', sampleRecipe: 'Beispielrezept anlegen', newRecipe: 'Neues Rezept', editRecipe: 'Rezept bearbeiten',
+    servings: 'Portionen', servingsFor: 'Zutaten für', minutes: 'Zeit (Min.)', minShort: n => `${n} Min.`, ingredients: 'Zutaten', steps: 'Zubereitung',
+    stepsDe: 'Zubereitung (Deutsch)', stepsEs: 'Zubereitung (Spanisch)', stepsHint: 'Ein Schritt pro Zeile. Zeiten wie „20 Min.“ werden im Kochmodus zum Timer.',
+    ingredientsHint: 'Menge, Einheit, Name. Nach einem Komma folgt ein Hinweis, z. B. „Zwiebeln, fein gewürfelt“.',
+    qty: 'Menge', ingName: 'Zutat', addIngredient: '+ Zutat', noSteps: 'Noch keine Schritte.',
+    startCooking: '👩‍🍳 Kochen starten', cooking: 'Kochen', missingToList: n => `Fehlendes auf die Liste (${n})`, allThere: 'Alles da ✓',
+    toListTitle: 'Auf die Einkaufsliste', toListHint: 'Vorausgewählt ist, was im Vorrat fehlt.', notInCatalog: 'neu im Sortiment',
+    statusStock: 'im Vorrat', statusList: 'auf der Liste', statusMissing: 'fehlt', putOnList: n => `${n} auf die Liste`, nothingSelected: 'Nichts ausgewählt.',
+    prepare: 'Zutaten bereitlegen', prepareHint: 'Hake ab, was bereitsteht.', step: (i, n) => `Schritt ${i} von ${n}`, stepN: i => `Schritt ${i}`,
+    letsGo: 'Los geht’s', next: 'Weiter', prev: 'Zurück', done: 'Fertig', enjoy: 'Guten Appetit!', enjoyHint: 'Alle Schritte erledigt.',
+    withThis: 'Dazu', startTimer: x => `⏱ ${x}`, timerRunning: 'Timer läuft schon.', timerDone: x => `⏰ ${x} ist um!`, timerOff: 'Timer beenden?',
+    timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
+    runits: { '': '–', g: 'g', kg: 'kg', ml: 'ml', l: 'l', piece: 'Stk.', tbsp: 'EL', tsp: 'TL', pinch: 'Prise', pack: 'Pkg.', can: 'Dose', bunch: 'Bund', clove: 'Zehe', cup: 'Tasse' }
   },
   es: {
     tagline: 'Lista de la compra y despensa para todo el hogar', email: 'Correo', password: 'Contraseña', login: 'Entrar',
@@ -73,10 +88,27 @@ const T = {
     importDone: 'Copia restaurada.', importBad: 'Este archivo no es una copia de Cesta.',
     account: 'Cuenta', logout: 'Cerrar sesión', demo: 'Demo – datos solo en este navegador',
     live: 'en vivo', offline: 'sin conexión', saveFailed: 'No se pudo guardar – recargando.',
-    units: { pack: 'paq.', piece: 'ud.', kg: 'kg', g: 'g', l: 'l', ml: 'ml', bottle: 'bot.', can: 'lata' }
+    units: { pack: 'paq.', piece: 'ud.', kg: 'kg', g: 'g', l: 'l', ml: 'ml', bottle: 'bot.', can: 'lata' },
+    tabRecipes: 'Recetas', searchRecipes: 'Buscar recetas …', back: 'Recetas',
+    emptyRecipes: 'Aún no hay recetas.', emptyRecipesHint: 'Crea tu primera receta o prueba el ejemplo.',
+    addRecipe: '+ Receta', sampleRecipe: 'Crear receta de ejemplo', newRecipe: 'Nueva receta', editRecipe: 'Editar receta',
+    servings: 'Raciones', servingsFor: 'Ingredientes para', minutes: 'Tiempo (min)', minShort: n => `${n} min`, ingredients: 'Ingredientes', steps: 'Preparación',
+    stepsDe: 'Preparación (alemán)', stepsEs: 'Preparación (español)', stepsHint: 'Un paso por línea. Tiempos como «20 minutos» se convierten en temporizador.',
+    ingredientsHint: 'Cantidad, unidad, nombre. Tras una coma va una nota, p. ej. «Cebollas, en dados».',
+    qty: 'Cant.', ingName: 'Ingrediente', addIngredient: '+ Ingrediente', noSteps: 'Aún no hay pasos.',
+    startCooking: '👩‍🍳 Empezar a cocinar', cooking: 'Cocinar', missingToList: n => `Añadir lo que falta (${n})`, allThere: 'Está todo ✓',
+    toListTitle: 'A la lista de la compra', toListHint: 'Está marcado lo que falta en la despensa.', notInCatalog: 'nuevo producto',
+    statusStock: 'en la despensa', statusList: 'en la lista', statusMissing: 'falta', putOnList: n => `Añadir ${n}`, nothingSelected: 'No hay nada marcado.',
+    prepare: 'Preparar ingredientes', prepareHint: 'Marca lo que ya tienes a mano.', step: (i, n) => `Paso ${i} de ${n}`, stepN: i => `Paso ${i}`,
+    letsGo: '¡Vamos!', next: 'Siguiente', prev: 'Atrás', done: 'Terminar', enjoy: '¡Buen provecho!', enjoyHint: 'Todos los pasos hechos.',
+    withThis: 'Con', startTimer: x => `⏱ ${x}`, timerRunning: 'El temporizador ya está en marcha.', timerDone: x => `⏰ ¡${x} terminado!`, timerOff: '¿Parar el temporizador?',
+    timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
+    runits: { '': '–', g: 'g', kg: 'kg', ml: 'ml', l: 'l', piece: 'ud.', tbsp: 'cda.', tsp: 'cdta.', pinch: 'pizca', pack: 'paq.', can: 'lata', bunch: 'manojo', clove: 'diente', cup: 'taza' }
   }
 };
 const UNITS = ['pack', 'piece', 'kg', 'g', 'l', 'ml', 'bottle', 'can'];
+const RUNITS = ['', 'g', 'kg', 'ml', 'l', 'piece', 'tbsp', 'tsp', 'pinch', 'pack', 'can', 'bunch', 'clove', 'cup'];
+const RECIPE_ICONS = '🍲 🥘 🍝 🍜 🍛 🥗 🍕 🥪 🌮 🌯 🍳 🥞 🍔 🍗 🥩 🐟 🍤 🥦 🍚 🥔 🫕 🍰 🧁 🍪 🥧 🍮 🍞 🥤'.split(' ');
 const DEMO = new URLSearchParams(location.search).has('demo');
 
 const $ = s => document.querySelector(s);
@@ -93,7 +125,8 @@ const state = {
   theme: store.get('theme') || 'system',
   tab: store.get('tab') || 'list',
   shopping: store.get('shopping') === '1',
-  select: null, household: null, user: null, categories: [], products: new Map(), members: [], invite: null, live: false
+  select: null, household: null, user: null, categories: [], products: new Map(), recipes: new Map(), members: [], invite: null, live: false,
+  recipe: null, portions: {}, cook: (() => { try { return JSON.parse(store.get('cook')) || null; } catch (e) { return null; } })()
 };
 const t = (k, ...a) => { const v = T[state.lang][k] ?? T.de[k]; return typeof v === 'function' ? v(...a) : v; };
 const label = x => (x && (x[state.lang] || x.de || x.es)) || '';
@@ -118,11 +151,14 @@ function supabaseBackend() {
     async logout() { await sb.auth.signOut(); },
     async household() { return must(await sb.rpc('cesta_my_household')); },
     async load(h) {
-      const [c, p] = await Promise.all([
+      const [c, p, r] = await Promise.all([
         sb.from('cesta_categories').select('*').eq('household_id', h).order('sort'),
-        sb.from('cesta_products').select('*').eq('household_id', h)
+        sb.from('cesta_products').select('*').eq('household_id', h),
+        sb.from('cesta_recipes').select('*').eq('household_id', h)
       ]);
-      return { categories: must(c), products: must(p) };
+      // Fehlt die Rezepttabelle noch, läuft der Rest der App trotzdem.
+      if (r.error) console.warn('Rezepte nicht geladen:', r.error.message);
+      return { categories: must(c), products: must(p), recipes: r.data || [] };
     },
     async save(table, rows) { must(await sb.from('cesta_' + table).upsert(rows)); },
     async remove(table, id) { must(await sb.from('cesta_' + table).delete().eq('id', id)); },
@@ -137,7 +173,7 @@ function supabaseBackend() {
     subscribe(h, onChange, onStatus) {
       if (channel) sb.removeChannel(channel);
       channel = sb.channel('cesta-' + h);
-      for (const table of ['products', 'categories']) {
+      for (const table of ['products', 'categories', 'recipes']) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table: 'cesta_' + table, filter: 'household_id=eq.' + h },
           payload => onChange(table, payload.eventType, payload.eventType === 'DELETE' ? payload.old : payload.new));
       }
@@ -147,7 +183,12 @@ function supabaseBackend() {
 }
 
 function demoBackend() {
-  const read = () => { try { return JSON.parse(store.get('demo')) || { categories: [], products: [] }; } catch (e) { return { categories: [], products: [] }; } };
+  const read = () => {
+    let d; try { d = JSON.parse(store.get('demo')); } catch (e) {}
+    d = d || {};
+    for (const k of ['categories', 'products', 'recipes']) d[k] = d[k] || [];
+    return d;
+  };
   const write = d => store.set('demo', JSON.stringify(d));
   return {
     linkType: null,
@@ -162,7 +203,7 @@ function demoBackend() {
     },
     async remove(table, id) { const d = read(); d[table] = d[table].filter(x => x.id !== id); write(d); },
     async removeMany(table, ids) { const d = read(), drop = new Set(ids); d[table] = d[table].filter(x => !drop.has(x.id)); write(d); },
-    async clear() { write({ categories: [], products: [] }); },
+    async clear() { const d = read(); write({ categories: [], products: [], recipes: d.recipes }); },
     async createInvite() { return 'DEMO1234'; },
     async join() { throw new Error('Demo'); },
     async members() { return ['demo@cesta']; },
@@ -178,7 +219,7 @@ let reloadTimer = null;
 async function persist(table, rows) {
   rows = [].concat(rows);
   for (const r of rows) {
-    if (table === 'products') { r.updated_at = new Date().toISOString(); state.products.set(r.id, r); }
+    if (table === 'products' || table === 'recipes') { r.updated_at = new Date().toISOString(); state[table].set(r.id, r); }
     else { const i = state.categories.findIndex(c => c.id === r.id); i < 0 ? state.categories.push(r) : state.categories[i] = r; }
   }
   render();
@@ -186,12 +227,12 @@ async function persist(table, rows) {
   catch (e) { console.error(e); failed(); }
 }
 async function erase(table, id) {
-  if (table === 'products') state.products.delete(id); else state.categories = state.categories.filter(c => c.id !== id);
+  if (table === 'products' || table === 'recipes') state[table].delete(id); else state.categories = state.categories.filter(c => c.id !== id);
   render();
   try { await db.remove(table, id); } catch (e) { console.error(e); failed(); }
 }
 async function eraseMany(table, ids) {
-  for (const id of ids) state.products.delete(id);
+  for (const id of ids) state[table].delete(id);
   render();
   try { await db.removeMany(table, ids); } catch (e) { console.error(e); failed(); }
 }
@@ -260,9 +301,12 @@ function fillIcons() {
 // ---------- Laden ----------
 
 async function loadData() {
-  const { categories, products } = await db.load(state.household);
+  const { categories, products, recipes } = await db.load(state.household);
   state.categories = categories.sort((a, b) => a.sort - b.sort);
   state.products = new Map(products.map(p => [p.id, p]));
+  state.recipes = new Map((recipes || []).map(r => [r.id, r]));
+  if (state.recipe && !state.recipes.has(state.recipe)) state.recipe = null;
+  if (state.cook && !state.recipes.has(state.cook.id)) setCook(null);
   if (!state.categories.length && !state.products.size) await seedDefaults();
   render();
 }
@@ -279,7 +323,7 @@ async function seedDefaults() {
 
 let renderQueued = false;
 function onRemote(table, type, row) {
-  if (table === 'products') type === 'DELETE' ? state.products.delete(row.id) : state.products.set(row.id, row);
+  if (table === 'products' || table === 'recipes') type === 'DELETE' ? state[table].delete(row.id) : state[table].set(row.id, row);
   else {
     state.categories = state.categories.filter(c => c.id !== row.id);
     if (type !== 'DELETE') state.categories.push(row);
@@ -292,8 +336,9 @@ function onRemote(table, type, row) {
 
 function show(id) {
   $('#auth').hidden = id !== 'auth';
-  $('#main').hidden = id !== 'main' || state.shopping;
-  $('#shop').hidden = id !== 'main' || !state.shopping;
+  $('#main').hidden = id !== 'main' || state.shopping || !!state.cook;
+  $('#shop').hidden = id !== 'main' || !state.shopping || !!state.cook;
+  $('#cook').hidden = id !== 'main' || !state.cook;
 }
 function showAuth(mode) {
   show('auth');
@@ -380,8 +425,10 @@ const unitLabel = u => t('units')[u] || u;
 
 function render() {
   applyChrome();
-  $('#main').hidden = state.shopping;
-  $('#shop').hidden = !state.shopping;
+  $('#main').hidden = state.shopping || !!state.cook;
+  $('#shop').hidden = !state.shopping || !!state.cook;
+  $('#cook').hidden = !state.cook;
+  if (state.cook) return renderCook();
   if (state.shopping) return renderShop();
   renderSync();
   const all = [...state.products.values()];
@@ -390,10 +437,10 @@ function render() {
   $('#list-count').hidden = !listCount; $('#list-count').textContent = listCount;
   $('#low-count').hidden = !lowCount; $('#low-count').textContent = lowCount;
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
-  $('#view-title').textContent = t({ list: 'tabList', stock: 'tabStock', catalog: 'tabCatalog', settings: 'tabSettings' }[state.tab]);
-  $('#search-wrap').hidden = state.tab === 'settings';
-  $('#search').placeholder = t({ list: 'searchList', stock: 'searchStock', catalog: 'searchCatalog' }[state.tab] || 'searchList');
-  $('#view').innerHTML = ({ list: viewList, stock: viewStock, catalog: viewCatalog, settings: viewSettings }[state.tab])(all);
+  $('#view-title').textContent = t({ list: 'tabList', stock: 'tabStock', catalog: 'tabCatalog', recipes: 'tabRecipes', settings: 'tabSettings' }[state.tab]);
+  $('#search-wrap').hidden = state.tab === 'settings' || (state.tab === 'recipes' && !!state.recipe);
+  $('#search').placeholder = t({ list: 'searchList', stock: 'searchStock', catalog: 'searchCatalog', recipes: 'searchRecipes' }[state.tab] || 'searchList');
+  $('#view').innerHTML = ({ list: viewList, stock: viewStock, catalog: viewCatalog, recipes: viewRecipes, settings: viewSettings }[state.tab] || viewList)(all);
   if (!$('#suggestions').hidden) renderSuggestions();
 }
 
@@ -516,6 +563,428 @@ function setShopping(on) {
   $('#shop-view').scrollTop = 0; scrollTo(0, 0);
 }
 
+// ---------- Rezeptbuch ----------
+
+const portionsFor = r => state.portions[r.id] || r.servings;
+const runitLabel = u => t('runits')[u] ?? u;
+
+// Produkt zu einem Zutatennamen: gleicher Name oder fast gleich (Zwiebel/Zwiebeln).
+function matchProduct(name) {
+  const n = norm(name);
+  if (n.length < 2) return null;
+  let close = null;
+  for (const p of state.products.values()) {
+    for (const x of [norm(p.de), norm(p.es)]) {
+      if (!x) continue;
+      if (x === n) return p;
+      const [a, b] = x.length < n.length ? [x, n] : [n, x];
+      if (!close && a.length >= 4 && b.startsWith(a) && b.length - a.length <= 2) close = p;
+    }
+  }
+  return close;
+}
+const ingProduct = ing => (ing.product_id && state.products.get(ing.product_id)) || matchProduct(ing.de) || matchProduct(ing.es);
+const ingName = (ing, p = ingProduct(ing)) => p ? label(p) : ((state.lang === 'es' ? ing.es || ing.de : ing.de || ing.es) || '');
+function ingStatus(ing) {
+  const p = ingProduct(ing);
+  if (!p) return 'new';
+  if (p.on_list && !p.done) return 'list';
+  return p.stock_qty > 0 ? 'stock' : 'missing';
+}
+
+function parseQty(v) {
+  const s = String(v ?? '').trim().replace(/½/g, ' 1/2').replace(/¼/g, ' 1/4').replace(/¾/g, ' 3/4')
+    .replace(/⅓/g, ' 1/3').replace(/⅔/g, ' 2/3').replace(',', '.').trim();
+  if (!s) return null;
+  let m, n = null;
+  if ((m = s.match(/^(\d+)\s+(\d+)\/(\d+)/))) n = +m[1] + m[2] / m[3];
+  else if ((m = s.match(/^(\d+)\/(\d+)/))) n = m[1] / m[2];
+  else if ((m = s.match(/^\d+(\.\d+)?/))) n = +m[0];
+  return n > 0 && isFinite(n) ? Math.round(n * 1000) / 1000 : null;
+}
+const FRACTIONS = [[0, ''], [1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾'], [1, '']];
+function fmtQty(q, unit) {
+  if (q == null || !isFinite(q)) return '';
+  if (unit === 'g' || unit === 'ml') return String(q >= 50 ? Math.round(q / 5) * 5 : Math.max(1, Math.round(q)));
+  const whole = Math.floor(q), frac = q - whole;
+  const [v, sym] = FRACTIONS.reduce((best, f) => Math.abs(f[0] - frac) < Math.abs(best[0] - frac) ? f : best);
+  if (Math.abs(v - frac) <= 0.06) {
+    const w = whole + (v === 1 ? 1 : 0);
+    if (w || sym) return `${w || ''}${sym}`;
+  }
+  return q.toLocaleString(state.lang, { maximumFractionDigits: 1 });
+}
+// Eine Prise bleibt eine Prise, egal für wie viele gekocht wird.
+const qtyText = (ing, f) => [fmtQty(ing.qty == null ? null : ing.qty * (ing.unit === 'pinch' ? 1 : f), ing.unit), ing.unit ? runitLabel(ing.unit) : ''].filter(Boolean).join(' ');
+const editQty = q => q == null ? '' : String(q).replace('.', state.lang === 'de' ? ',' : '.');
+
+function recipeSteps(r) {
+  const text = state.lang === 'es' && r.steps_es?.trim() ? r.steps_es : (r.steps_de?.trim() ? r.steps_de : r.steps_es || '');
+  return text.split('\n').map(s => s.trim().replace(/^\d+[.)]\s+/, '')).filter(Boolean);
+}
+
+// Zeitangaben in einem Schritt: „20 Min.“, „1-2 Std.“, „5 minutos“ …
+const durRe = () => /(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|bis|a)\s*\d+(?:[.,]\d+)?)?\s*(stunden|stunde|std\.?|horas?|h|minuten|minute|minutos?|min\.?|sekunden|segundos?|sek\.?|seg\.?)(?![a-zäöüñ])/gi;
+function durations(text) {
+  const out = [];
+  for (const m of text.matchAll(durRe())) {
+    const u = m[2].toLowerCase();
+    const secs = Math.round(parseFloat(m[1].replace(',', '.')) * (u.startsWith('h') || u.startsWith('st') ? 3600 : u.startsWith('min') ? 60 : 1));
+    if (secs > 0 && !out.some(d => d.secs === secs)) out.push({ secs, label: m[0].trim() });
+  }
+  return out;
+}
+function stepHtml(text) {
+  let html = '', last = 0;
+  for (const m of text.matchAll(durRe())) { html += esc(text.slice(last, m.index)) + `<b class="dur">${esc(m[0])}</b>`; last = m.index + m[0].length; }
+  return html + esc(text.slice(last));
+}
+function mentioned(ing, text) {
+  const p = ingProduct(ing), s = norm(text);
+  return [p?.de, p?.es, ing.de, ing.es].some(name => {
+    const main = norm(name).split(/\s+/).sort((a, b) => b.length - a.length)[0] || '';
+    if (main.length < 3) return false;
+    return s.includes(main.length > 5 ? main.slice(0, main.length - 2) : main);
+  });
+}
+
+function viewRecipes() {
+  if (state.recipe) { const r = state.recipes.get(state.recipe); if (r) return viewRecipe(r); state.recipe = null; }
+  const q = norm($('#search').value);
+  const all = [...state.recipes.values()];
+  const items = all.filter(r => !q || norm(r.de).includes(q) || norm(r.es).includes(q)).sort(byName);
+  if (!all.length) return `<div class="empty"><div class="big">📖</div><p><b>${esc(t('emptyRecipes'))}</b><br>${esc(t('emptyRecipesHint'))}</p>
+    <div class="actions"><button class="btn primary" data-action="recipe-new">${esc(t('addRecipe'))}</button>
+    <button class="btn" data-action="recipe-sample">${esc(t('sampleRecipe'))}</button></div></div>`;
+  return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button></div>
+    <div class="recipe-grid">${items.map(r => {
+      const ings = r.ingredients || [];
+      const missing = ings.filter(i => !['stock', 'list'].includes(ingStatus(i))).length;
+      const meta = [r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', `${r.servings} ${t('servings')}`, `${ings.length} ${t('ingredients')}`].filter(Boolean).join(' · ');
+      return `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
+        <span class="name">${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? `${missing} ${t('statusMissing')}` : t('allThere'))}</small>` : ''}</span></button>`;
+    }).join('')}</div>`;
+}
+
+function viewRecipe(r) {
+  const n = portionsFor(r), f = n / r.servings;
+  const ings = r.ingredients || [];
+  const status = ings.map(ingStatus);
+  const missing = status.filter(s => s === 'missing' || s === 'new').length;
+  const steps = recipeSteps(r);
+  const other = state.lang === 'de' ? r.es : r.de;
+  const badge = { stock: ['ok-text', '✓ ' + t('statusStock')], list: ['', '🧺 ' + t('statusList')], missing: ['warn-text', t('statusMissing')], new: ['warn-text', t('statusMissing')] };
+  return `<div class="recipe-top"><button class="link-btn" data-action="recipe-back">‹ ${esc(t('back'))}</button>
+      <button class="link-btn" data-action="recipe-edit" data-id="${r.id}">✎ ${esc(t('editRecipe'))}</button></div>
+    <div class="recipe-hero"><div class="big">${esc(r.emoji)}</div><h2>${esc(label(r))}</h2>
+      ${other && other !== label(r) ? `<small>${esc(other)}</small>` : ''}
+      ${r.minutes ? `<div class="meta">⏱ ${esc(t('minShort', r.minutes))}</div>` : ''}</div>
+    <button class="btn primary start" data-action="cook-start" data-id="${r.id}">${esc(t('startCooking'))}</button>
+    <div class="recipe-cols">
+    <div class="group"><h2>${esc(t('ingredients'))}</h2><div class="card">
+      <div class="row portions"><span class="name">${esc(t('servingsFor'))}</span>${stepper(r.id, n, 'portions')}<span class="unit">${esc(t('servings'))}</span></div>
+      ${ings.map((ing, i) => { const p = ingProduct(ing), [cls, txt] = badge[status[i]]; return `<div class="row ing">
+        <span class="emoji">${esc(p?.emoji || '•')}</span>
+        <span class="name">${esc(ingName(ing, p))}<small>${ing.note ? esc(ing.note) + ' · ' : ''}<span class="${cls}">${esc(txt)}</span></small></span>
+        <span class="qty">${esc(qtyText(ing, f))}</span></div>`; }).join('')}
+    </div>
+    ${ings.length ? `<div class="actions"><button class="btn${missing ? '' : ' quiet'}" data-action="recipe-tolist" data-id="${r.id}">${esc(missing ? t('missingToList', missing) : t('allThere'))}</button></div>` : ''}</div>
+    <div class="group"><h2>${esc(t('steps'))}</h2>
+      ${steps.length ? `<ol class="card steps">${steps.map(s => `<li>${stepHtml(s)}</li>`).join('')}</ol>` : `<p class="muted">${esc(t('noSteps'))}</p>`}</div>
+    </div>`;
+}
+
+const newRecipe = () => ({ id: uid(), household_id: state.household, de: '', es: '', emoji: '🍲', servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '' });
+
+function openRecipe(r, isNew = false) {
+  const ingRow = ing => `<div class="ing-row">
+      <input data-f="qty" inputmode="decimal" value="${esc(editQty(ing.qty))}" placeholder="${esc(t('qty'))}" aria-label="${esc(t('qty'))}">
+      <select data-f="unit" aria-label="${esc(t('unit'))}">${RUNITS.map(u => `<option value="${u}"${u === (ing.unit || '') ? ' selected' : ''}>${esc(runitLabel(u))}</option>`).join('')}</select>
+      <input data-f="name" list="ing-names" autocomplete="off" value="${esc(ing.de || ing.es ? ingName(ing) + (ing.note ? ', ' + ing.note : '') : '')}" placeholder="${esc(t('ingName'))}" aria-label="${esc(t('ingName'))}">
+      <button type="button" class="icon-btn" data-sheet="del-ing" aria-label="${esc(t('delete'))}">✕</button></div>`;
+  const names = [...new Set([...state.products.values()].flatMap(p => [label(p), state.lang === 'de' ? p.es : p.de]).filter(Boolean))].sort();
+  sheet.classList.add('wide');
+  sheetForm.innerHTML = `<h3>${esc(t(isNew ? 'newRecipe' : 'editRecipe'))}</h3>
+    <div class="two" style="grid-template-columns:72px 1fr">
+      <label>${esc(t('emoji'))}<input name="emoji" class="emoji-input" value="${esc(r.emoji)}" maxlength="8"></label>
+      <label>${esc(t('nameDe'))}<input name="de" value="${esc(r.de)}" required></label>
+    </div>
+    <div class="emoji-picks">${RECIPE_ICONS.map(e => `<button type="button" data-remoji="${e}" class="${e === r.emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
+    <label>${esc(t('nameEs'))}<input name="es" value="${esc(r.es)}"></label>
+    <div class="two">
+      <label>${esc(t('servings'))}<input name="servings" type="number" min="1" inputmode="numeric" value="${r.servings}"></label>
+      <label>${esc(t('minutes'))}<input name="minutes" type="number" min="0" inputmode="numeric" value="${r.minutes || ''}"></label>
+    </div>
+    <div class="field-head">${esc(t('ingredients'))}</div>
+    <p class="muted hint">${esc(t('ingredientsHint'))}</p>
+    <div id="ing-rows">${[...(r.ingredients || []), {}].map(ingRow).join('')}</div>
+    <button type="button" class="link-btn" data-sheet="add-ing" style="justify-self:start">${esc(t('addIngredient'))}</button>
+    <datalist id="ing-names">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label>${esc(t('stepsDe'))}<textarea name="steps_de" rows="6">${esc(r.steps_de)}</textarea></label>
+    <label>${esc(t('stepsEs'))}<textarea name="steps_es" rows="6">${esc(r.steps_es)}</textarea></label>
+    <p class="muted hint">${esc(t('stepsHint'))}</p>
+    <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-sheet="delete">${esc(t('delete'))}</button>`}
+      <span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button>
+      <button type="submit" class="btn primary">${esc(t('save'))}</button></div>`;
+  const f = sheetForm.elements;
+  sheetForm.onsubmit = e => {
+    e.preventDefault();
+    const ingredients = [...sheetForm.querySelectorAll('.ing-row')].map(row => {
+      const val = k => row.querySelector(`[data-f=${k}]`).value;
+      const raw = val('name').trim();
+      if (!raw) return null;
+      const cut = raw.indexOf(',');
+      const base = (cut < 0 ? raw : raw.slice(0, cut)).trim(), note = cut < 0 ? '' : raw.slice(cut + 1).trim();
+      const p = matchProduct(base);
+      return { product_id: p?.id || null, de: p ? p.de : base, es: p ? (p.es || p.de) : base, qty: parseQty(val('qty')), unit: val('unit'), note };
+    }).filter(Boolean);
+    const de = f.de.value.trim();
+    const next = { ...r, emoji: f.emoji.value.trim() || '🍲', de, es: f.es.value.trim() || de,
+      servings: Math.max(1, parseInt(f.servings.value, 10) || 1), minutes: Math.max(0, parseInt(f.minutes.value, 10) || 0),
+      ingredients, steps_de: f.steps_de.value.trim(), steps_es: f.steps_es.value.trim() };
+    sheet.close();
+    if (isNew) state.recipe = next.id;
+    delete state.portions[r.id];
+    persist('recipes', next);
+    scrollTo(0, 0);
+  };
+  sheetForm.onclick = e => {
+    const em = e.target.closest('[data-remoji]');
+    if (em) { f.emoji.value = em.dataset.remoji; sheetForm.querySelectorAll('[data-remoji]').forEach(b => b.classList.toggle('on', b === em)); return; }
+    const a = e.target.closest('[data-sheet]')?.dataset.sheet;
+    if (a === 'cancel') sheet.close();
+    if (a === 'add-ing') { $('#ing-rows').insertAdjacentHTML('beforeend', ingRow({})); [...sheetForm.querySelectorAll('[data-f=name]')].pop().focus(); }
+    if (a === 'del-ing') { const row = e.target.closest('.ing-row'); sheetForm.querySelectorAll('.ing-row').length > 1 ? row.remove() : row.querySelectorAll('input').forEach(i => { i.value = ''; }); }
+    if (a === 'delete' && confirm(t('confirmDeleteRecipe', label(r)))) { sheet.close(); state.recipe = null; erase('recipes', r.id); }
+  };
+  sheet.showModal();
+  if (isNew) setTimeout(() => f.de.focus(), 50);
+}
+
+// Zutaten auswählen und auf die Einkaufsliste setzen; Unbekanntes kommt neu ins Sortiment.
+function openToList(r) {
+  const ings = r.ingredients || [];
+  sheet.classList.remove('wide');
+  sheetForm.innerHTML = `<h3>${esc(t('toListTitle'))}</h3><p class="muted hint">${esc(t('toListHint'))}</p>
+    <div class="card pick-list">${ings.map((ing, i) => {
+      const p = ingProduct(ing), s = ingStatus(ing);
+      const hint = { stock: '✓ ' + t('statusStock'), list: '🧺 ' + t('statusList'), missing: t('statusMissing'), new: t('notInCatalog') }[s];
+      return `<label class="row"><input type="checkbox" data-i="${i}"${s === 'missing' || s === 'new' ? ' checked' : ''}${s === 'list' ? ' disabled' : ''}>
+        <span class="emoji">${esc(p?.emoji || '•')}</span><span class="name">${esc(ingName(ing, p))}<small>${esc(hint)}</small></span></label>`;
+    }).join('')}</div>
+    <div class="sheet-actions"><span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button>
+      <button type="submit" class="btn primary" id="tolist-go"></button></div>`;
+  const count = () => sheetForm.querySelectorAll('[data-i]:checked').length;
+  const label2 = () => { $('#tolist-go').textContent = t('putOnList', count()); $('#tolist-go').disabled = !count(); };
+  label2();
+  sheetForm.onchange = label2;
+  sheetForm.onclick = e => { if (e.target.closest('[data-sheet]')?.dataset.sheet === 'cancel') sheet.close(); };
+  sheetForm.onsubmit = e => {
+    e.preventDefault();
+    const picked = [...sheetForm.querySelectorAll('[data-i]:checked')].map(x => +x.dataset.i);
+    sheet.close();
+    if (!picked.length) return toast(t('nothingSelected'));
+    const changed = new Map();
+    const nextIngs = ings.map(x => ({ ...x }));
+    let relinked = false;
+    for (const i of picked) {
+      const ing = nextIngs[i];
+      let p = ingProduct(ing);
+      if (!p) {
+        const guess = guessFor(ing.de, ing.es);
+        p = newProduct({ de: ing.de, es: ing.es || ing.de, emoji: guess?.emoji || GENERIC, category_id: categoryFor(guess ? guess.cat : 15)?.id || null });
+        state.products.set(p.id, p);
+        ing.product_id = p.id; relinked = true;
+      } else if (ing.product_id !== p.id) { ing.product_id = p.id; relinked = true; }
+      const cur = changed.get(p.id) || p;
+      if (!(cur.on_list && !cur.done)) changed.set(p.id, { ...cur, on_list: true, done: false, list_qty: 1 });
+    }
+    if (changed.size) persist('products', [...changed.values()]);
+    if (relinked) persist('recipes', { ...r, ingredients: nextIngs });
+    toast(t('addedLow', changed.size));
+  };
+  sheet.showModal();
+}
+
+function createSample() {
+  const ing = (qty, unit, de, esName) => { const p = matchProduct(de) || matchProduct(esName); return { product_id: p?.id || null, de: p?.de || de, es: p?.es || esName, qty, unit, note: '' }; };
+  const r = { ...newRecipe(), emoji: '🥘', de: 'Tortilla de patatas', es: 'Tortilla de patatas', servings: 4, minutes: 45,
+    ingredients: [ing(600, 'g', 'Kartoffeln', 'Patatas'), ing(6, 'piece', 'Eier', 'Huevos'), ing(1, 'piece', 'Zwiebeln', 'Cebollas'),
+      ing(150, 'ml', 'Olivenöl', 'Aceite de oliva'), ing(1, 'pinch', 'Salz', 'Sal')],
+    steps_de: [
+      'Kartoffeln schälen, vierteln und in dünne Scheiben schneiden. Die Zwiebel fein würfeln.',
+      'Olivenöl in einer Pfanne erhitzen. Kartoffeln und Zwiebel darin bei mittlerer Hitze 20 Min. weich garen, nicht bräunen.',
+      'Die Eier in einer großen Schüssel mit dem Salz verquirlen.',
+      'Kartoffeln und Zwiebel abtropfen lassen, unter die Eier mischen und 5 Min. ziehen lassen.',
+      'Etwas Öl in der Pfanne erhitzen, die Masse hineingeben und bei kleiner Hitze 6 Min. stocken lassen.',
+      'Die Tortilla mit einem Teller wenden und weitere 4 Min. braten. Warm oder kalt servieren.'].join('\n'),
+    steps_es: [
+      'Pelar las patatas, cortarlas en cuartos y en láminas finas. Picar la cebolla.',
+      'Calentar el aceite de oliva en una sartén. Pochar las patatas y la cebolla a fuego medio 20 minutos, sin que se doren.',
+      'Batir los huevos con la sal en un bol grande.',
+      'Escurrir las patatas y la cebolla, mezclarlas con el huevo y dejar reposar 5 minutos.',
+      'Calentar un poco de aceite, verter la mezcla y cuajar a fuego bajo 6 minutos.',
+      'Dar la vuelta a la tortilla con un plato y dorar otros 4 minutos. Servir caliente o fría.'].join('\n') };
+  state.recipe = r.id;
+  persist('recipes', r);
+  scrollTo(0, 0);
+}
+
+// ---------- Kochmodus ----------
+
+function setCook(c) {
+  state.cook = c;
+  store.set('cook', c ? JSON.stringify(c) : null);
+  keepAwake(!!c || state.shopping);
+  if (c && c.timers?.length) ensureTick(); else if (!c) stopTick();
+  $('#search').value = ''; $('#suggestions').hidden = true;
+  render();
+  $('#cook-view').scrollTop = 0; scrollTo(0, 0);
+}
+const saveCook = () => store.set('cook', state.cook ? JSON.stringify(state.cook) : null);
+
+function startCooking(r) {
+  unlockAudio();
+  setCook({ id: r.id, page: 0, servings: portionsFor(r), got: [], timers: [] });
+}
+function closeCook() {
+  if (state.cook?.timers.some(x => !x.done) && !confirm(t('timersRunning'))) return;
+  // Zurück zum Rezept, von dem aus gekocht wurde.
+  if (state.cook && state.recipes.has(state.cook.id)) { state.recipe = state.cook.id; state.tab = 'recipes'; store.set('tab', 'recipes'); }
+  setCook(null);
+}
+function cookGo(d) {
+  const c = state.cook, r = state.recipes.get(c?.id);
+  if (!r) return;
+  const last = recipeSteps(r).length + 1;
+  if (c.page + d > last) return closeCook();
+  c.page = Math.max(0, Math.min(last, c.page + d));
+  saveCook(); render();
+  $('#cook-view').scrollTop = 0;
+}
+
+function renderCook() {
+  const c = state.cook, r = state.recipes.get(c.id);
+  if (!r) { state.cook = null; saveCook(); return render(); }
+  const steps = recipeSteps(r), n = steps.length, f = c.servings / r.servings;
+  const ings = r.ingredients || [];
+  c.page = Math.min(c.page, n + 1);
+  $('#cook-title').textContent = label(r);
+  $('#cook-progress').textContent = c.page === 0 ? t('prepare') : c.page <= n ? t('step', c.page, n) : t('enjoy');
+  $('#cook-bar').style.width = (100 * c.page / (n + 1)) + '%';
+  const ingRow = (ing, i, small) => { const p = ingProduct(ing), got = c.got.includes(i); return `<div class="row${got ? ' done' : ''}">
+      <button class="tap" data-action="cook-got" data-i="${i}"><span class="check">${got ? '✓' : ''}</span>
+        <span class="emoji">${esc(p?.emoji || '•')}</span><span class="name">${esc(ingName(ing, p))}${ing.note && !small ? `<small>${esc(ing.note)}</small>` : ''}</span>
+        <span class="qty">${esc(qtyText(ing, f))}</span></button></div>`; };
+  let html;
+  if (c.page === 0) {
+    html = `<div class="cook-prep"><h2>${esc(t('prepare'))}</h2><p class="muted">${esc(t('prepareHint'))}</p>
+      <div class="card"><div class="row portions"><span class="name">${esc(t('servingsFor'))}</span>${stepper('cook', c.servings, 'cook-servings')}<span class="unit">${esc(t('servings'))}</span></div>
+      ${ings.map((ing, i) => ingRow(ing, i)).join('')}</div></div>`;
+  } else if (c.page <= n) {
+    const text = steps[c.page - 1];
+    const used = ings.map((ing, i) => [ing, i]).filter(([ing]) => mentioned(ing, text));
+    const timers = durations(text);
+    html = `<div class="cook-page"><aside class="cook-aside"><h2>${esc(t('ingredients'))}</h2><div class="card">${ings.map((ing, i) => ingRow(ing, i, true)).join('')}</div></aside>
+      <div class="cook-step"><div class="step-num">${esc(t('stepN', c.page))}</div>
+        <p class="step-text">${stepHtml(text)}</p>
+        ${timers.length ? `<div class="timer-btns">${timers.map(d => `<button class="btn primary" data-action="cook-timer-start" data-secs="${d.secs}" data-label="${esc(d.label)}">${esc(t('startTimer', d.label))}</button>`).join('')}</div>` : ''}
+        ${used.length ? `<div class="used"><small>${esc(t('withThis'))}</small>${used.map(([ing]) => { const p = ingProduct(ing); return `<span class="chip">${esc(p?.emoji || '•')} ${esc(ingName(ing, p))}${qtyText(ing, f) ? ` <b>${esc(qtyText(ing, f))}</b>` : ''}</span>`; }).join('')}</div>` : ''}
+      </div></div>`;
+  } else {
+    html = `<div class="empty cook-done"><div class="big">🍽️</div><p><b>${esc(t('enjoy'))}</b><br>${esc(t('enjoyHint'))}</p></div>`;
+  }
+  $('#cook-view').innerHTML = html;
+  $('#cook-prev').textContent = '‹ ' + t('prev');
+  $('#cook-prev').disabled = c.page === 0;
+  $('#cook-next').textContent = c.page === 0 ? t('letsGo') + ' ›' : c.page < n ? t('next') + ' ›' : c.page === n ? t('done') + ' ✓' : t('close');
+  renderTimers();
+}
+
+// Timer: laufen über die Schritte hinweg weiter; Endzeit gespeichert, damit Neuladen nichts verliert.
+let tickHandle = null, audioCtx = null;
+const ensureTick = () => { if (!tickHandle) tickHandle = setInterval(tickTimers, 1000); };
+const stopTick = () => { clearInterval(tickHandle); tickHandle = null; };
+const fmtClock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    g.gain.value = 0; o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.02);
+  } catch (e) {}
+}
+function beep() {
+  navigator.vibrate?.([300, 150, 300]);
+  if (!audioCtx) return;
+  try {
+    audioCtx.resume();
+    const t0 = audioCtx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0, t0 + i * .3); g.gain.linearRampToValueAtTime(.25, t0 + i * .3 + .02); g.gain.linearRampToValueAtTime(0, t0 + i * .3 + .2);
+      o.connect(g).connect(audioCtx.destination); o.start(t0 + i * .3); o.stop(t0 + i * .3 + .22);
+    }
+  } catch (e) {}
+}
+
+function startTimer(secs, text) {
+  unlockAudio();
+  const c = state.cook;
+  if (c.timers.some(x => !x.done && x.step === c.page && x.secs === secs)) return toast(t('timerRunning'));
+  c.timers.push({ id: uid(), step: c.page, secs, text, end: Date.now() + secs * 1000, done: false });
+  saveCook(); ensureTick(); renderTimers();
+}
+function tickTimers() {
+  const c = state.cook;
+  if (!c || !c.timers.length) return stopTick();
+  const now = Date.now();
+  let changed = false;
+  for (const x of c.timers) {
+    if (!x.done && now >= x.end) { x.done = true; x.beepAt = 0; changed = true; toast(t('timerDone', x.text)); }
+    // Bis zum Antippen alle 4 Sekunden erinnern, höchstens 2 Minuten lang.
+    if (x.done && now - (x.beepAt || 0) >= 4000 && now - x.end < 120000) { x.beepAt = now; beep(); }
+  }
+  if (changed) saveCook();
+  renderTimers();
+}
+function renderTimers() {
+  const el = $('#cook-timers'), c = state.cook;
+  if (!el) return;
+  const list = c?.timers || [];
+  el.hidden = !list.length;
+  el.innerHTML = list.map(x => `<button class="timer${x.done ? ' ring' : ''}" data-action="cook-timer" data-tid="${x.id}">
+      <b>${x.done ? '⏰' : '⏱'} ${x.done ? esc(t('done')) : fmtClock(x.end - Date.now())}</b><small>${esc(t('stepN', x.step))} · ${esc(x.text)}</small></button>`).join('');
+}
+function timerTap(id) {
+  const c = state.cook, x = c.timers.find(y => y.id === id);
+  if (!x) return;
+  if (!x.done && !confirm(t('timerOff'))) return;
+  c.timers = c.timers.filter(y => y.id !== id);
+  saveCook(); renderTimers();
+  if (!c.timers.length) stopTick();
+}
+
+// Wischen und Tastatur (iPad mit Tastatur) blättern durch die Schritte.
+let touch0 = null;
+$('#cook-view').addEventListener('touchstart', e => { const p = e.touches[0]; touch0 = { x: p.clientX, y: p.clientY }; }, { passive: true });
+$('#cook-view').addEventListener('touchend', e => {
+  if (!touch0) return;
+  const p = e.changedTouches[0], dx = p.clientX - touch0.x, dy = p.clientY - touch0.y;
+  touch0 = null;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 50) cookGo(dx < 0 ? 1 : -1);
+});
+document.addEventListener('keydown', e => {
+  if (!state.cook || sheet.open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); cookGo(1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); cookGo(-1); }
+  if (e.key === 'Escape') closeCook();
+});
+if (state.cook?.timers?.length) ensureTick();
+
 // ---------- Suche ----------
 
 function matches() {
@@ -529,7 +998,7 @@ function matches() {
 function renderSuggestions() {
   const box = $('#suggestions');
   const text = $('#search').value.trim();
-  if (!text || state.tab === 'catalog') { box.hidden = true; return; }
+  if (!text || state.tab === 'catalog' || state.tab === 'recipes') { box.hidden = true; return; }
   const list = matches();
   const exact = list.some(p => norm(p.de) === norm(text) || norm(p.es) === norm(text));
   const hint = p => state.tab === 'list' ? (p.on_list ? t('onList') : '') : (tracked(p) ? t('inStock') : '');
@@ -563,9 +1032,11 @@ function pickNew() {
   openProduct(p, true);
 }
 
-$('#search').addEventListener('input', () => state.tab === 'catalog' ? render() : renderSuggestions());
+const filtersView = () => state.tab === 'catalog' || state.tab === 'recipes';
+$('#search').addEventListener('input', () => filtersView() ? render() : renderSuggestions());
 $('#search').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && state.tab !== 'catalog') {
+  if (e.key === 'Enter' && filtersView()) { e.preventDefault(); e.target.blur(); }
+  else if (e.key === 'Enter') {
     e.preventDefault();
     const q = norm(e.target.value), list = matches();
     const hit = list.find(p => norm(p.de) === q || norm(p.es) === q) || list[0];
@@ -693,7 +1164,7 @@ function openCategories() {
   };
   sheet.showModal();
 }
-sheet.addEventListener('close', () => { sheetForm.onchange = null; sheetForm.oninput = null; });
+sheet.addEventListener('close', () => { sheetForm.onchange = null; sheetForm.oninput = null; sheet.classList.remove('wide'); });
 
 // ---------- Aktionen ----------
 
@@ -731,6 +1202,8 @@ function exportBackup() {
     shopping: all.filter(p => p.on_list).map(p => ({ id: p.id, qty: p.list_qty, done: p.done })),
     inventory: all.filter(tracked).map(p => ({ id: p.id, qty: p.stock_qty, unit: p.unit, threshold: p.threshold })),
     categories: cats.map((c, i) => ({ id: i, de: c.de, es: c.es })),
+    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, servings, minutes, ingredients, steps_de, steps_es }) =>
+      ({ id, de, es, emoji, servings, minutes, ingredients, steps_de, steps_es })),
     preferences: { language: state.lang, theme: state.theme === 'system' ? 'auto' : state.theme }
   };
   const a = document.createElement('a');
@@ -750,6 +1223,7 @@ async function importBackup(file) {
   const cats = d.categories.map((c, i) => { const id = uid(); catIds.set(c.id, id); return { id, household_id: h, sort: i, de: c.de || '', es: c.es || '' }; });
   const shop = new Map((d.shopping || []).map(s => [s.id, s]));
   const inv = new Map((d.inventory || []).map(s => [s.id, s]));
+  const prodIds = new Map();
   const prods = d.products.map(p => {
     const s = shop.get(p.id), v = inv.get(p.id);
     return newProduct({
@@ -758,10 +1232,21 @@ async function importBackup(file) {
       stock_qty: Math.max(0, v?.qty || 0), unit: UNITS.includes(v?.unit) ? v.unit : 'pack', threshold: Math.max(0, v?.threshold || 0)
     });
   });
+  d.products.forEach((p, i) => prodIds.set(p.id, prods[i].id));
+  // Rezepte nur ersetzen, wenn die Sicherung welche enthält; Zutaten auf die neuen Produkte umstellen.
+  const recipes = Array.isArray(d.recipes) ? d.recipes.map(r => ({ ...newRecipe(), de: r.de || r.es || '?', es: r.es || r.de || '',
+    emoji: r.emoji || '🍲', servings: Math.max(1, +r.servings || 1), minutes: Math.max(0, +r.minutes || 0),
+    steps_de: r.steps_de || '', steps_es: r.steps_es || '',
+    ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map(i => ({ ...i, product_id: prodIds.get(i.product_id) || null })) })) : null;
   try {
     await db.clear(h);
     await db.save('categories', cats);
     await db.save('products', prods);
+    if (recipes) {
+      const old = [...state.recipes.keys()];
+      if (old.length) await db.removeMany('recipes', old);
+      if (recipes.length) await db.save('recipes', recipes);
+    }
   } catch (e) { console.error(e); return failed(); }
   const pref = d.preferences || {};
   if (pref.language === 'de' || pref.language === 'es') { state.lang = pref.language; store.set('lang', state.lang); }
@@ -776,12 +1261,14 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-action],[data-tab]');
   if (!b || b.closest('#sheet')) return;
   if (b.dataset.tab) {
+    if (b.dataset.tab === state.tab && state.recipe) state.recipe = null;
     state.tab = b.dataset.tab; store.set('tab', state.tab); state.select = null;
     $('#search').value = ''; $('#suggestions').hidden = true;
     render(); scrollTo(0, 0);
     return;
   }
   const p = state.products.get(b.dataset.id);
+  const r = state.recipes.get(b.dataset.id);
   const d = +b.dataset.d;
   switch (b.dataset.action) {
     case 'lang': case 'set-lang': state.lang = b.dataset.lang || b.dataset.v; store.set('lang', state.lang); state.household ? render() : applyChrome(); break;
@@ -814,6 +1301,21 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'categories': openCategories(); break;
+    case 'recipe-open': state.recipe = b.dataset.id; render(); scrollTo(0, 0); break;
+    case 'recipe-back': state.recipe = null; render(); scrollTo(0, 0); break;
+    case 'recipe-new': openRecipe(newRecipe(), true); break;
+    case 'recipe-sample': createSample(); break;
+    case 'recipe-edit': if (r) openRecipe(r); break;
+    case 'recipe-tolist': if (r) openToList(r); break;
+    case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;
+    case 'cook-start': if (r) startCooking(r); break;
+    case 'cook-close': closeCook(); break;
+    case 'cook-next': cookGo(1); break;
+    case 'cook-prev': cookGo(-1); break;
+    case 'cook-got': { const c = state.cook, i = +b.dataset.i; c.got = c.got.includes(i) ? c.got.filter(x => x !== i) : [...c.got, i]; saveCook(); renderCook(); break; }
+    case 'cook-servings': state.cook.servings = Math.max(1, state.cook.servings + d); saveCook(); renderCook(); break;
+    case 'cook-timer-start': startTimer(+b.dataset.secs, b.dataset.label); break;
+    case 'cook-timer': timerTap(b.dataset.tid); break;
     case 'fill-icons': fillIcons(); break;
     case 'select-start': state.select = new Set(); render(); scrollTo(0, 0); break;
     case 'select-end': state.select = null; render(); break;
@@ -836,7 +1338,7 @@ document.addEventListener('click', async e => {
     }
     case 'export': exportBackup(); break;
     case 'import': $('#import-file').click(); break;
-    case 'logout': setShopping(false); await db.logout(); state.household = null; state.products = new Map(); state.categories = []; break;
+    case 'logout': setCook(null); setShopping(false); await db.logout(); state.household = null; state.products = new Map(); state.categories = []; break;
   }
 });
 
@@ -885,7 +1387,8 @@ async function refreshHousehold() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (state.household) refreshHousehold().catch(() => {});
-  if (state.shopping) keepAwake(true);
+  if (state.shopping || state.cook) keepAwake(true);
+  if (state.cook) tickTimers();
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyChrome);
 applyChrome();

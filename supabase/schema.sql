@@ -149,3 +149,31 @@ begin
     alter publication supabase_realtime add table public.cesta_categories;
   end if;
 end $$;
+
+-- Rezeptbuch: Zutaten als JSON-Liste [{product_id, de, es, qty, unit, note}], Schritte zeilenweise je Sprache.
+-- product_id verweist lose auf cesta_products; fehlt das Produkt, gilt der gespeicherte Name.
+create table if not exists public.cesta_recipes (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.cesta_households on delete cascade,
+  de text not null,
+  es text not null default '',
+  emoji text not null default '🍲',
+  servings integer not null default 2 check (servings > 0),
+  minutes integer not null default 0 check (minutes >= 0),
+  ingredients jsonb not null default '[]'::jsonb,
+  steps_de text not null default '',
+  steps_es text not null default '',
+  updated_at timestamptz not null default now()
+);
+create index if not exists cesta_recipes_household_idx on public.cesta_recipes (household_id);
+alter table public.cesta_recipes enable row level security;
+drop policy if exists "Cesta: Rezepte des Haushalts" on public.cesta_recipes;
+create policy "Cesta: Rezepte des Haushalts" on public.cesta_recipes for all to authenticated
+  using (public.cesta_is_member(household_id)) with check (public.cesta_is_member(household_id));
+revoke all on public.cesta_recipes from anon;
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cesta_recipes') then
+    alter publication supabase_realtime add table public.cesta_recipes;
+  end if;
+end $$;
