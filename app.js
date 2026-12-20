@@ -52,6 +52,14 @@ const T = {
     letsGo: 'Los geht’s', next: 'Weiter', prev: 'Zurück', done: 'Fertig', enjoy: 'Guten Appetit!', enjoyHint: 'Alle Schritte erledigt.',
     withThis: 'Dazu', startTimer: x => `⏱ ${x}`, timerRunning: 'Timer läuft schon.', timerDone: x => `⏰ ${x} ist um!`, timerOff: 'Timer beenden?',
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
+    missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
+    manageCatalog: '📦 Sortiment verwalten', catalogHint: (p, c) => `${p} Produkte in ${c} Kategorien`, backSettings: 'Einstellungen',
+    importRecipe: '⤓ Importieren', importTitle: 'Rezept importieren', importUrl: 'Link zur Rezeptseite', importUrlBtn: 'Von Website laden', or: 'oder',
+    importFile: 'Datei wählen (Foto, PDF, Text)', importFileHint: 'Fotos liest eine Texterkennung – beim ersten Mal lädt sie einige MB.',
+    importText: 'Rezepttext einfügen', importTextPh: 'Titel, Zutaten, Zubereitung …', importTextBtn: 'Text übernehmen',
+    importLoading: 'Lade Seite …', importReading: 'Lese Datei …', importOcr: n => `Texterkennung … ${n} %`, importFailed: 'Import fehlgeschlagen.',
+    importNoRecipe: 'Kein Rezept sicher erkannt – bitte prüfen und ergänzen.', importCheck: 'Importiert – bitte prüfen und speichern.',
+    importBadUrl: 'Das ist kein gültiger Link.', importDemo: 'Import von Websites geht nur mit Konto.',
     runits: { '': '–', g: 'g', kg: 'kg', ml: 'ml', l: 'l', piece: 'Stk.', tbsp: 'EL', tsp: 'TL', pinch: 'Prise', pack: 'Pkg.', can: 'Dose', bunch: 'Bund', clove: 'Zehe', cup: 'Tasse' }
   },
   es: {
@@ -103,6 +111,14 @@ const T = {
     letsGo: '¡Vamos!', next: 'Siguiente', prev: 'Atrás', done: 'Terminar', enjoy: '¡Buen provecho!', enjoyHint: 'Todos los pasos hechos.',
     withThis: 'Con', startTimer: x => `⏱ ${x}`, timerRunning: 'El temporizador ya está en marcha.', timerDone: x => `⏰ ¡${x} terminado!`, timerOff: '¿Parar el temporizador?',
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
+    missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
+    manageCatalog: '📦 Gestionar productos', catalogHint: (p, c) => `${p} productos en ${c} categorías`, backSettings: 'Ajustes',
+    importRecipe: '⤓ Importar', importTitle: 'Importar receta', importUrl: 'Enlace a la receta', importUrlBtn: 'Cargar desde la web', or: 'o',
+    importFile: 'Elegir archivo (foto, PDF, texto)', importFileHint: 'Las fotos se leen con reconocimiento de texto; la primera vez descarga unos MB.',
+    importText: 'Pegar texto de la receta', importTextPh: 'Título, ingredientes, preparación …', importTextBtn: 'Usar texto',
+    importLoading: 'Cargando página …', importReading: 'Leyendo archivo …', importOcr: n => `Reconociendo texto … ${n} %`, importFailed: 'No se pudo importar.',
+    importNoRecipe: 'No se reconoció bien la receta – revísala y complétala.', importCheck: 'Importada – revísala y guárdala.',
+    importBadUrl: 'Eso no es un enlace válido.', importDemo: 'Importar desde webs solo funciona con cuenta.',
     runits: { '': '–', g: 'g', kg: 'kg', ml: 'ml', l: 'l', piece: 'ud.', tbsp: 'cda.', tsp: 'cdta.', pinch: 'pizca', pack: 'paq.', can: 'lata', bunch: 'manojo', clove: 'diente', cup: 'taza' }
   }
 };
@@ -170,6 +186,11 @@ function supabaseBackend() {
     async createInvite() { return must(await sb.rpc('cesta_create_invite')); },
     async join(code) { return must(await sb.rpc('cesta_join', { invite_code: code })); },
     async members() { return (must(await sb.rpc('cesta_member_emails')) || []).map(r => r.email); },
+    async importUrl(url) {
+      const { data, error } = await sb.functions.invoke('cesta-recipe-import', { body: { url } });
+      if (error) { let msg = error.message; try { msg = (await error.context.json()).error || msg; } catch (e) {} throw new Error(msg); }
+      return data;
+    },
     subscribe(h, onChange, onStatus) {
       if (channel) sb.removeChannel(channel);
       channel = sb.channel('cesta-' + h);
@@ -207,6 +228,7 @@ function demoBackend() {
     async createInvite() { return 'DEMO1234'; },
     async join() { throw new Error('Demo'); },
     async members() { return ['demo@cesta']; },
+    async importUrl() { throw new Error(t('importDemo')); },
     subscribe(h, onChange, onStatus) { onStatus(true); }
   };
 }
@@ -436,7 +458,8 @@ function render() {
   const lowCount = all.filter(p => isLow(p) && !p.on_list).length;
   $('#list-count').hidden = !listCount; $('#list-count').textContent = listCount;
   $('#low-count').hidden = !lowCount; $('#low-count').textContent = lowCount;
-  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === state.tab));
+  // Das Sortiment liegt unter den Einstellungen; deren Reiter bleibt dabei markiert.
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (state.tab === 'catalog' ? 'settings' : state.tab)));
   $('#view-title').textContent = t({ list: 'tabList', stock: 'tabStock', catalog: 'tabCatalog', recipes: 'tabRecipes', settings: 'tabSettings' }[state.tab]);
   $('#search-wrap').hidden = state.tab === 'settings' || (state.tab === 'recipes' && !!state.recipe);
   $('#search').placeholder = t({ list: 'searchList', stock: 'searchStock', catalog: 'searchCatalog', recipes: 'searchRecipes' }[state.tab] || 'searchList');
@@ -474,7 +497,8 @@ function viewCatalog(all) {
   const q = norm($('#search').value);
   const items = all.filter(p => !q || norm(p.de).includes(q) || norm(p.es).includes(q)).sort(byName);
   if (state.select) return viewCleanup(items);
-  return `<div class="actions"><button class="btn" data-action="new-product">${esc(t('addProduct'))}</button>
+  return `<div class="recipe-top"><button class="link-btn" data-action="catalog-back">‹ ${esc(t('backSettings'))}</button></div>
+    <div class="actions"><button class="btn" data-action="new-product">${esc(t('addProduct'))}</button>
       <button class="btn" data-action="categories">${esc(t('editCategories'))}</button>
       <button class="btn" data-action="select-start">🗑 ${esc(t('cleanup'))}</button>
       ${all.some(p => p.emoji === GENERIC) ? `<button class="btn" data-action="fill-icons">${esc(t('fillIcons', all.filter(p => p.emoji === GENERIC).length))}</button>` : ''}</div>`
@@ -504,6 +528,9 @@ function viewSettings() {
   const seg = (action, current, opts) => `<div class="seg">${opts.map(([v, l]) =>
     `<button data-action="${action}" data-v="${v}" class="${v === current ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
   return `<div class="settings">
+    <div class="group"><div class="card">
+      <button class="row tap-row" data-action="open-catalog"><span class="name">${esc(t('manageCatalog'))}<small>${esc(t('catalogHint', state.products.size, state.categories.length))}</small></span><span class="chev">›</span></button>
+    </div></div>
     <div class="group"><div class="card">
       <div class="row"><span>${esc(t('language'))}</span>${seg('set-lang', state.lang, [['de', 'Deutsch'], ['es', 'Español']])}</div>
       <div class="row"><span>${esc(t('theme'))}</span>${seg('set-theme', state.theme, [['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]])}</div>
@@ -655,14 +682,16 @@ function viewRecipes() {
   const items = all.filter(r => !q || norm(r.de).includes(q) || norm(r.es).includes(q)).sort(byName);
   if (!all.length) return `<div class="empty"><div class="big">📖</div><p><b>${esc(t('emptyRecipes'))}</b><br>${esc(t('emptyRecipesHint'))}</p>
     <div class="actions"><button class="btn primary" data-action="recipe-new">${esc(t('addRecipe'))}</button>
+    <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button>
     <button class="btn" data-action="recipe-sample">${esc(t('sampleRecipe'))}</button></div></div>`;
-  return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button></div>
+  return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button>
+      <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button></div>
     <div class="recipe-grid">${items.map(r => {
       const ings = r.ingredients || [];
       const missing = ings.filter(i => !['stock', 'list'].includes(ingStatus(i))).length;
       const meta = [r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', `${r.servings} ${t('servings')}`, `${ings.length} ${t('ingredients')}`].filter(Boolean).join(' · ');
       return `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
-        <span class="name">${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? `${missing} ${t('statusMissing')}` : t('allThere'))}</small>` : ''}</span></button>`;
+        <span class="name">${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? t('missingN', missing) : t('allThere'))}</small>` : ''}</span></button>`;
     }).join('')}</div>`;
 }
 
@@ -828,6 +857,241 @@ function createSample() {
   state.recipe = r.id;
   persist('recipes', r);
   scrollTo(0, 0);
+}
+
+// ---------- Rezept-Import ----------
+// Website (über die Edge Function cesta-recipe-import), Dateien (Foto per Texterkennung, PDF, Text, HTML, JSON) oder eingefügter Text.
+// Am Ende steht immer der Bearbeiten-Dialog, damit man prüfen kann, bevor gespeichert wird.
+
+const UNIT_WORDS = {
+  g: 'g', gr: 'g', grs: 'g', gramm: 'g', gramos: 'g', gramo: 'g', kg: 'kg', kilo: 'kg', kilos: 'kg', kilogramm: 'kg',
+  ml: 'ml', l: 'l', liter: 'l', litro: 'l', litros: 'l', dl: 'dl', cl: 'cl',
+  el: 'tbsp', essloffel: 'tbsp', cda: 'tbsp', cdas: 'tbsp', cucharada: 'tbsp', cucharadas: 'tbsp', tbsp: 'tbsp',
+  tl: 'tsp', teeloffel: 'tsp', cdta: 'tsp', cdtas: 'tsp', cucharadita: 'tsp', cucharaditas: 'tsp', tsp: 'tsp',
+  prise: 'pinch', prisen: 'pinch', pizca: 'pinch', pizcas: 'pinch', msp: 'pinch',
+  stk: 'piece', stuck: 'piece', ud: 'piece', uds: 'piece', unidad: 'piece', unidades: 'piece',
+  pkg: 'pack', pck: 'pack', packung: 'pack', packchen: 'pack', paket: 'pack', paquete: 'pack', sobre: 'pack', sobres: 'pack',
+  dose: 'can', dosen: 'can', lata: 'can', latas: 'can', bund: 'bunch', manojo: 'bunch', manojos: 'bunch',
+  zehe: 'clove', zehen: 'clove', diente: 'clove', dientes: 'clove', tasse: 'cup', tassen: 'cup', taza: 'cup', tazas: 'cup', cup: 'cup', cups: 'cup'
+};
+
+function parseIngredientLine(line) {
+  let s = String(line).replace(/\*\*/g, '').replace(/^[-–•*·▪◦]\s*/, '').trim()
+    .replace(/(\d)([½¼¾⅓⅔])/g, '$1 $2').replace(/½/g, '1/2').replace(/¼/g, '1/4').replace(/¾/g, '3/4').replace(/⅓/g, '1/3').replace(/⅔/g, '2/3');
+  let qty = null, unit = '', note = '';
+  const m = s.match(/^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)(?:\s*(?:-|–|bis|a)\s*\d+(?:[.,]\d+)?)?/);
+  if (m) { qty = parseQty(m[1]); s = s.slice(m[0].length).trim(); }
+  const u = s.match(/^([a-zäöüñ]+)\.?(?=[\s,(]|$)/i);
+  if (u && UNIT_WORDS[norm(u[1])] && (qty != null || s.length > u[0].length)) {
+    unit = UNIT_WORDS[norm(u[1])];
+    s = s.slice(u[0].length).trim();
+    if (unit === 'dl' || unit === 'cl') { qty = qty == null ? null : qty * (unit === 'dl' ? 100 : 10); unit = 'ml'; }
+  }
+  // Chefkoch: „1 TL, gestr. Salz“ – Zusatz zur Menge steht vor dem Namen.
+  if (s.startsWith(',')) {
+    s = s.slice(1).trim();
+    const q = s.match(/^((?:[a-zäöü]+\.\s*)+)(.+)$/i);
+    if (q) { note = q[1].trim(); s = q[2]; }
+  }
+  s = s.replace(/^(de|del)\s+/i, '');
+  // „Ei(er)“, „Zwiebel(n)“: erst die Mehrzahl gegen das Sortiment prüfen, sonst die Einzahl nehmen.
+  const plural = s.replace(/\((n|en|e|er|s|es)\)/gi, '$1');
+  s = s.replace(/\((?:n|en|e|er|s|es)\)/gi, '');
+  const paren = s.match(/\s*\(([^)]*)\)/);
+  if (paren) { note = [note, paren[1].trim()].filter(Boolean).join(', '); s = s.replace(paren[0], ' '); }
+  const cut = s.indexOf(',');
+  if (cut >= 0) { note = [s.slice(cut + 1).trim(), note].filter(Boolean).join(', '); s = s.slice(0, cut); }
+  const name = s.replace(/\s+/g, ' ').trim();
+  if (!name) return null;
+  const pluralName = plural.replace(/\s*\([^)]*\)/g, ' ').split(',')[0].replace(/\s+/g, ' ').trim();
+  const p = matchProduct(pluralName) || matchProduct(name);
+  return { product_id: p?.id || null, de: p ? p.de : name, es: p ? (p.es || p.de) : name, qty, unit, note };
+}
+
+const isoMinutes = s => { const m = String(s || '').match(/P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/i); return m ? (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
+function recipeIcon(name) {
+  const n = norm(name);
+  const map = [[/pasta|nudel|spaghetti|macarron|lasagn|tallarin/, '🍝'], [/suppe|sopa|crema|eintopf|potaje|cocido|guiso/, '🍲'], [/salat|ensalada/, '🥗'],
+    [/pizza/, '🍕'], [/pfannkuchen|crepe|tortita|pancake/, '🥞'], [/kuchen|torte|tarta|bizcocho|pastel/, '🍰'], [/curry/, '🍛'], [/paella|arroz|reis|risotto/, '🥘'], [/hahnchen|huhn|pollo/, '🍗'],
+    [/fisch|pescado|lachs|salmon|merluza|bacalao/, '🐟'], [/garnele|gamba|langostino/, '🍤'], [/tortilla|omelett|ei |huevo|revuelto/, '🍳'],
+    [/keks|cookie|galleta/, '🍪'], [/brot|pan /, '🍞'], [/burger|hamburguesa/, '🍔'], [/taco|burrito|fajita/, '🌮'],
+    [/steak|rind|ternera|filete|carne/, '🥩'], [/kartoffel|patata/, '🥔'], [/pudding|flan|natilla/, '🍮'], [/muffin|cupcake|magdalena/, '🧁']];
+  return (map.find(([re]) => re.test(n + ' ')) || [0, '🍲'])[1];
+}
+const cleanStep = s => String(s).replace(/\*\*/g, '').replace(/^\s*(?:\d+[.)]|schritt\s*\d+:?|paso\s*\d+:?)\s*/i, '').trim();
+
+function draftFrom({ name = '', servings = 0, minutes = 0, ingredients = [], steps = [] }) {
+  const title = String(name).trim();
+  const text = steps.map(cleanStep).filter(Boolean).join('\n');
+  return { ...newRecipe(), de: title, es: title, emoji: recipeIcon(title), servings: servings || 2, minutes: minutes || 0,
+    ingredients: ingredients.map(parseIngredientLine).filter(Boolean),
+    steps_de: state.lang === 'es' ? '' : text, steps_es: state.lang === 'es' ? text : '' };
+}
+const fromSchema = r => draftFrom({ name: r.name, servings: parseInt(r.yield, 10) || 0,
+  minutes: isoMinutes(r.totalTime) || isoMinutes(r.prepTime), ingredients: r.ingredients || [], steps: r.steps || [] });
+
+// Freier Text: mit Überschriften „Zutaten/Zubereitung“ (de/es), sonst nach Form der Zeilen.
+function fromText(raw) {
+  const lines = String(raw).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const ING = /^(zutaten|ingredientes|ingredients)\b[^a-z]*$/i, STEP = /^(zubereitung|anleitung|so geht'?s|preparaci[oó]n|elaboraci[oó]n|instrucciones|pasos|modo de preparaci[oó]n|method|instructions|directions)\b[^a-z]*$/i;
+  const servingsM = raw.match(/(?:f[üu]r|para)\s+(\d+)\s*(?:personen|portionen|raciones|personas|porciones|comensales)/i) || raw.match(/(\d+)\s*(?:personen|portionen|raciones|personas|porciones)/i);
+  const minM = raw.match(/(?:gesamtzeit|arbeitszeit|zubereitungszeit|tiempo(?: total)?)\D{0,20}(\d+)\s*min/i);
+  const name = lines.find(l => !ING.test(l) && !STEP.test(l) && l.length < 100) || '';
+  const ingredients = [], stepLines = [];
+  const iI = lines.findIndex(l => ING.test(l)), iS = lines.findIndex(l => STEP.test(l));
+  const looksIng = l => l.length < 70 && (/^[-–•*·▪]?\s*(\d|[½¼¾⅓⅔])/.test(l) || /^[-–•*·▪]\s/.test(l)) && !/[.!?]$/.test(l.replace(/\b[a-zäöü]{1,5}\.$/i, ''));
+  lines.forEach((l, i) => {
+    if (l === name && i === lines.indexOf(name) || ING.test(l) || STEP.test(l)) return;
+    // Angaben zu Portionen und Zeit sind schon ausgewertet und gehören nicht in die Schritte.
+    if (l.length < 60 && /(personen|portionen|raciones|personas|porciones|comensales|gesamtzeit|arbeitszeit|zubereitungszeit|tiempo total)/i.test(l) && !/^\d+[.)]\s/.test(l)) return;
+    if (iI >= 0 || iS >= 0) {
+      const inIng = iI >= 0 && i > iI && (iS < 0 || i < iS || iS < iI);
+      const inStep = iS >= 0 && i > iS && (iI < iS || i < iI);
+      if (inIng && !(iS > iI && i > iS)) ingredients.push(l); else if (inStep) stepLines.push(l);
+    } else (looksIng(l) ? ingredients : stepLines).push(l);
+  });
+  // Umgebrochene Zeilen (PDF, Foto) wieder zu Schritten zusammenfügen.
+  const steps = [];
+  for (const l of stepLines) {
+    const fresh = /^(\d+[.)]|schritt\s*\d|paso\s*\d|[-–•*·▪])/i.test(l);
+    if (!steps.length || fresh || /[.!?:)]$/.test(steps[steps.length - 1])) steps.push(l);
+    else steps[steps.length - 1] += ' ' + l;
+  }
+  return draftFrom({ name, servings: +servingsM?.[1] || 0, minutes: +minM?.[1] || 0, ingredients, steps });
+}
+
+// schema.org-Rezept in HTML- oder JSON-Dateien (gleiche Logik wie in der Edge Function).
+function findSchemaRecipe(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) { for (const n of node) { const r = findSchemaRecipe(n); if (r) return r; } return null; }
+  if ([].concat(node['@type'] || []).some(x => String(x).toLowerCase() === 'recipe')) return node;
+  for (const k of ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement']) { const r = findSchemaRecipe(node[k]); if (r) return r; }
+  return null;
+}
+const htmlText = s => new DOMParser().parseFromString(String(s ?? ''), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+function schemaSteps(x) {
+  if (!x) return [];
+  if (typeof x === 'string') return String(x).replace(/<\/(p|li)>|<br\s*\/?>/gi, '\n').split(/\n+/).map(htmlText).filter(Boolean);
+  if (Array.isArray(x)) return x.flatMap(schemaSteps);
+  if (x.itemListElement) return schemaSteps(x.itemListElement);
+  return [htmlText(x.text || x.name)].filter(Boolean);
+}
+const normSchema = r => ({ name: htmlText(r.name), yield: htmlText([].concat(r.recipeYield || [])[0]), totalTime: r.totalTime || r.cookTime || '', prepTime: r.prepTime || '',
+  ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(htmlText).filter(Boolean), steps: schemaSteps(r.recipeInstructions) });
+
+const loaded = {};
+const loadScript = src => loaded[src] || (loaded[src] = new Promise((ok, fail) => {
+  const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete loaded[src]; fail(new Error('Laden fehlgeschlagen: ' + src)); };
+  document.head.appendChild(s);
+}));
+
+async function pdfText(file) {
+  await loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const out = [];
+  for (let i = 1; i <= Math.min(pdf.numPages, 20); i++) {
+    const items = (await (await pdf.getPage(i)).getTextContent()).items.filter(x => x.str);
+    let lastY = null, line = '';
+    for (const it of items) {
+      const y = Math.round(it.transform[5]);
+      if (lastY !== null && Math.abs(y - lastY) > 3) { out.push(line); line = ''; }
+      line += (line && !line.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
+      lastY = y;
+    }
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
+async function ocrText(file, progress) {
+  await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const res = await Tesseract.recognize(file, state.lang === 'es' ? 'spa+deu' : 'deu+spa', {
+    logger: m => { if (m.status === 'recognizing text') progress(Math.round(m.progress * 100)); }
+  });
+  return res.data.text;
+}
+
+async function draftFromFile(file, status) {
+  const name = file.name.toLowerCase(), type = file.type;
+  if (type.startsWith('image/') || /\.(jpe?g|png|heic|webp|gif)$/.test(name)) { status(t('importOcr', 0)); return fromText(await ocrText(file, n => status(t('importOcr', n)))); }
+  status(t('importReading'));
+  if (type === 'application/pdf' || name.endsWith('.pdf')) return fromText(await pdfText(file));
+  const text = await file.text();
+  if (name.endsWith('.json') || type === 'application/json') {
+    const r = findSchemaRecipe(JSON.parse(text));
+    if (r) return fromSchema(normSchema(r));
+    throw new Error(t('importNoRecipe'));
+  }
+  if (/\.html?$/.test(name) || type === 'text/html' || /<html|<script/i.test(text.slice(0, 2000))) {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
+      try { const r = findSchemaRecipe(JSON.parse(s.textContent)); if (r) return fromSchema(normSchema(r)); } catch (e) {}
+    }
+    doc.querySelectorAll('script,style,nav,header,footer').forEach(x => x.remove());
+    return fromText(doc.body.innerText || doc.body.textContent);
+  }
+  return fromText(text);
+}
+
+async function draftFromUrl(url, status) {
+  status(t('importLoading'));
+  const data = await db.importUrl(url);
+  if (data?.recipe) return fromSchema(data.recipe);
+  if (data?.text) { const d = fromText(data.text); d.fallback = true; return d; }
+  throw new Error(t('importFailed'));
+}
+
+function openImport() {
+  sheet.classList.remove('wide');
+  sheetForm.innerHTML = `<h3>${esc(t('importTitle'))}</h3>
+    <label>${esc(t('importUrl'))}<input name="url" type="url" inputmode="url" autocomplete="off" placeholder="https://…"></label>
+    <button type="button" class="btn primary" data-sheet="url">🌐 ${esc(t('importUrlBtn'))}</button>
+    <div class="or"><span>${esc(t('or'))}</span></div>
+    <button type="button" class="btn" data-sheet="file">📄 ${esc(t('importFile'))}</button>
+    <p class="muted hint" style="margin-top:0">${esc(t('importFileHint'))}</p>
+    <div class="or"><span>${esc(t('or'))}</span></div>
+    <label>${esc(t('importText'))}<textarea name="text" rows="5" placeholder="${esc(t('importTextPh'))}"></textarea></label>
+    <button type="button" class="btn" data-sheet="text">${esc(t('importTextBtn'))}</button>
+    <p id="import-status" class="muted import-status" aria-live="polite"></p>
+    <div class="sheet-actions"><span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button></div>`;
+  const status = msg => { const el = $('#import-status'); if (el) el.textContent = msg; };
+  let busy = false;
+  const run = async job => {
+    if (busy) return;
+    busy = true; sheetForm.querySelectorAll('button').forEach(b => { if (b.dataset.sheet !== 'cancel') b.disabled = true; });
+    try {
+      const draft = await job();
+      if (!sheet.open) return;
+      const fallback = draft.fallback;
+      delete draft.fallback; // nur Hinweis, keine Spalte in der Datenbank
+      sheet.close();
+      openRecipe(draft, true);
+      toast(fallback || (!draft.ingredients.length && !(draft.steps_de || draft.steps_es)) ? t('importNoRecipe') : t('importCheck'));
+    } catch (err) {
+      console.error(err);
+      status('⚠️ ' + (err.message || t('importFailed')));
+    } finally {
+      busy = false; sheetForm.querySelectorAll('button').forEach(b => { b.disabled = false; });
+    }
+  };
+  const viaUrl = raw => { let u; try { u = new URL(raw.trim()); } catch (e) { return status('⚠️ ' + t('importBadUrl')); } run(() => draftFromUrl(u.href, status)); };
+  sheetForm.onsubmit = e => e.preventDefault();
+  sheetForm.onclick = e => {
+    const a = e.target.closest('[data-sheet]')?.dataset.sheet;
+    const f = sheetForm.elements;
+    if (a === 'cancel') sheet.close();
+    if (a === 'url') viaUrl(f.url.value);
+    if (a === 'file') $('#recipe-file').click();
+    if (a === 'text') {
+      const text = f.text.value.trim();
+      if (!text) return;
+      if (/^https?:\/\/\S+$/.test(text)) return viaUrl(text);
+      run(async () => fromText(text));
+    }
+  };
+  $('#recipe-file').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) run(() => draftFromFile(file, status)); };
+  sheet.showModal();
 }
 
 // ---------- Kochmodus ----------
@@ -1301,10 +1565,13 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'categories': openCategories(); break;
+    case 'open-catalog': state.tab = 'catalog'; store.set('tab', 'catalog'); $('#search').value = ''; render(); scrollTo(0, 0); break;
+    case 'catalog-back': state.tab = 'settings'; store.set('tab', 'settings'); state.select = null; $('#search').value = ''; render(); scrollTo(0, 0); break;
     case 'recipe-open': state.recipe = b.dataset.id; render(); scrollTo(0, 0); break;
     case 'recipe-back': state.recipe = null; render(); scrollTo(0, 0); break;
     case 'recipe-new': openRecipe(newRecipe(), true); break;
     case 'recipe-sample': createSample(); break;
+    case 'recipe-import': openImport(); break;
     case 'recipe-edit': if (r) openRecipe(r); break;
     case 'recipe-tolist': if (r) openToList(r); break;
     case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;

@@ -7,8 +7,9 @@ Gemeinsame Einkaufsliste mit Vorrat für einen Haushalt, umschaltbar Deutsch/Spa
 - **Liste:** oben suchen (Deutsch oder Spanisch) und antippen; unbekannte Produkte direkt neu anlegen. Abhaken, Menge ändern, „Einkauf abschließen“ räumt Erledigtes ab und bucht es in den Vorrat.
 - **Einkaufsmodus:** „Einkauf starten“ zeigt nur die Liste über den ganzen Bildschirm, mit großen Zeilen, Fortschritt und „Im Wagen“; der Bildschirm bleibt an. Das ✕ führt zurück zur Hauptseite, z. B. um noch etwas hinzuzufügen. Echtes Vollbild ohne Safari-Leisten gibt es auf dem iPhone über Teilen → „Zum Home-Bildschirm“.
 - **Vorrat:** Bestand per +/− pflegen. Fällt er auf oder unter die Mindestmenge, kommt das Produkt automatisch auf die Liste.
-- **Sortiment:** Produkte (Name de/es, Symbol, Kategorie, Einheit, Mindestmenge) und Kategorien bearbeiten. Beim Symbol schlägt die App passende vor; „Alle Symbole“ zeigt die ganze Auswahl nach Bereichen. „Aussortieren“ löscht mehrere Produkte auf einmal, auch eine ganze Kategorie mit „alle“.
+- **Sortiment** (unter Einstellungen → „Sortiment verwalten“): Produkte (Name de/es, Symbol, Kategorie, Einheit, Mindestmenge) und Kategorien bearbeiten. Beim Symbol schlägt die App passende vor; „Alle Symbole“ zeigt die ganze Auswahl nach Bereichen. „Aussortieren“ löscht mehrere Produkte auf einmal, auch eine ganze Kategorie mit „alle“.
 - **Rezepte:** Rezeptbuch mit Zutaten (Menge, Einheit, Name; nach einem Komma ein Hinweis) und Schritten, je eine Zeile, auf Deutsch und Spanisch. Zutaten verknüpfen sich über den Namen mit dem Sortiment und zeigen, ob sie im Vorrat oder auf der Liste sind. „Fehlendes auf die Liste“ setzt die ausgewählten Zutaten auf die Einkaufsliste; Unbekanntes kommt dabei neu ins Sortiment. Portionen lassen sich umrechnen.
+- **Rezept-Import:** „Importieren“ übernimmt ein Rezept von einer Website (Link einfügen; liest das schema.org-Rezept, das Chefkoch, Directo al Paladar & Co. mitliefern), aus einer Datei (Foto per Texterkennung mit Tesseract, PDF, Text, HTML, JSON) oder aus eingefügtem Text. Zutaten wie „1 TL, gestr. Salz“ oder „2 dientes de ajo“ werden in Menge, Einheit und Name zerlegt und mit dem Sortiment verknüpft. Danach öffnet sich der Bearbeiten-Dialog zum Prüfen. Websites lädt die Edge Function `cesta-recipe-import` (nur für angemeldete Nutzer); im Demo-Modus geht nur der Import aus Dateien und Text.
 - **Kochmodus:** „Kochen starten“ führt über den ganzen Bildschirm durch das Rezept: erst Zutaten bereitlegen und abhaken, dann ein Schritt pro Seite in großer Schrift, mit den Zutaten des Schritts. Weiter per Knopf, Wischen oder Pfeiltasten. Zeiten wie „20 Min.“ werden zu Timern, die über die Schritte weiterlaufen und am Ende piepen. Der Bildschirm bleibt an. Auf dem iPad quer stehen die Zutaten links daneben.
 - **Haushalt:** Einladungscode erstellen (7 Tage, einmalig); die andere Person tritt damit bei und sieht alles live.
 - **Sicherung:** Export/Import im bisherigen Format `cesta-backup` Version 1, jetzt mit Rezepten (ältere Sicherungen ohne Rezepte lassen die Rezepte unangetastet).
@@ -20,6 +21,8 @@ Gemeinsame Einkaufsliste mit Vorrat für einen Haushalt, umschaltbar Deutsch/Spa
 3. Registrierungen sind im Projekt abgeschaltet: neue Personen unter Authentication → Users → „Invite user“ einladen. Danach in Cesta mit dem Code dem Haushalt beitreten.
 
 Beim ersten Anmelden ohne Haushalt legt die App einen an und füllt ihn mit dem Startsortiment aus `defaults.js` (16 Kategorien, 110 Produkte).
+
+4. Edge Function für den Website-Import: `supabase/functions/cesta-recipe-import` im Projekt bereitstellen (mit JWT-Prüfung).
 
 ## Lokal ausprobieren
 
