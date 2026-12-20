@@ -349,3 +349,5 @@ dialog { max-height: calc(100dvh - 24px); }
 @media (min-width: 1100px) {
   .step-text { font-size: 40px; }
 }
+
+.awake-warn { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: rgba(230, 160, 40, .15); color: var(--text); font-size: 14px; line-height: 1.4; }

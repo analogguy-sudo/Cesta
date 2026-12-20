@@ -51,6 +51,7 @@ const T = {
     prepare: 'Zutaten bereitlegen', prepareHint: 'Hake ab, was bereitsteht.', step: (i, n) => `Schritt ${i} von ${n}`, stepN: i => `Schritt ${i}`,
     letsGo: 'Los geht’s', next: 'Weiter', prev: 'Zurück', done: 'Fertig', enjoy: 'Guten Appetit!', enjoyHint: 'Alle Schritte erledigt.',
     withThis: 'Dazu', startTimer: x => `⏱ ${x}`, timerRunning: 'Timer läuft schon.', timerDone: x => `⏰ ${x} ist um!`, timerOff: 'Timer beenden?',
+    awakeOff: 'Der Bildschirm kann hier ausgehen. Tippe einmal auf den Bildschirm. Hilft das nicht: Einstellungen → Anzeige & Helligkeit → Automatische Sperre → Nie (und iOS aktualisieren).',
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
     missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
     course: 'Gang', allCourses: 'Alle', noCourse: 'Ohne Zuordnung',
@@ -114,6 +115,7 @@ const T = {
     prepare: 'Preparar ingredientes', prepareHint: 'Marca lo que ya tienes a mano.', step: (i, n) => `Paso ${i} de ${n}`, stepN: i => `Paso ${i}`,
     letsGo: '¡Vamos!', next: 'Siguiente', prev: 'Atrás', done: 'Terminar', enjoy: '¡Buen provecho!', enjoyHint: 'Todos los pasos hechos.',
     withThis: 'Con', startTimer: x => `⏱ ${x}`, timerRunning: 'El temporizador ya está en marcha.', timerDone: x => `⏰ ¡${x} terminado!`, timerOff: '¿Parar el temporizador?',
+    awakeOff: 'La pantalla podría apagarse. Toca la pantalla una vez. Si no ayuda: Ajustes → Pantalla y brillo → Bloqueo automático → Nunca (y actualiza iOS).',
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
     missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
     course: 'Tipo de plato', allCourses: 'Todas', noCourse: 'Sin tipo',
@@ -581,15 +583,31 @@ function renderShop() {
     + (done.length ? `<div class="group"><h2>${esc(t('inCart'))}</h2><div class="card">${done.map(row).join('')}</div></div>` : '');
 }
 
-let wakeLock = null;
+// Bildschirm anlassen (Kochmodus, Einkaufsmodus). Das System gibt die Sperre gelegentlich von selbst frei
+// (App im Hintergrund, Stromsparmodus, Anruf): dann sofort und bei jeder Berührung neu anfordern.
+let wakeLock = null, wakeBusy = false, awakeFailed = false;
+const wantAwake = () => !!(state.cook || state.shopping);
 async function keepAwake(on) {
   try {
-    if (on && !wakeLock && 'wakeLock' in navigator && !document.hidden) {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
-    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch (e) { wakeLock = null; }
+    if (on && !wakeLock && !wakeBusy && !document.hidden) {
+      if (!('wakeLock' in navigator)) throw new Error('unsupported');
+      wakeBusy = true;
+      const lock = await navigator.wakeLock.request('screen');
+      wakeLock = lock;
+      lock.addEventListener('release', () => {
+        if (wakeLock === lock) wakeLock = null;
+        if (wantAwake() && !document.hidden) setTimeout(() => keepAwake(true), 300);
+      });
+      if (awakeFailed) { awakeFailed = false; if (state.cook) render(); }
+    } else if (!on && wakeLock) { const lock = wakeLock; wakeLock = null; await lock.release(); }
+  } catch (e) {
+    wakeLock = null;
+    if (on && !awakeFailed) { awakeFailed = true; if (state.cook) render(); }
+  } finally { wakeBusy = false; }
 }
+// Sicherheitsnetz: Jede Berührung und alle 10 Sekunden prüfen, ob die Sperre noch steht.
+document.addEventListener('pointerdown', () => { if (wantAwake() && !wakeLock) keepAwake(true); }, true);
+setInterval(() => { if (wantAwake() && !wakeLock) keepAwake(true); }, 10000);
 
 function setShopping(on) {
   state.shopping = on;
@@ -1254,6 +1272,7 @@ function renderCook() {
   } else {
     html = `<div class="empty cook-done"><div class="big">🍽️</div><p><b>${esc(t('enjoy'))}</b><br>${esc(t('enjoyHint'))}</p></div>`;
   }
+  if (awakeFailed) html = `<p class="awake-warn">${esc(t('awakeOff'))}</p>` + html;
   $('#cook-view').innerHTML = html;
   $('#cook-prev').textContent = '‹ ' + t('prev');
   $('#cook-prev').disabled = c.page === 0;
@@ -1813,3 +1832,5 @@ document.addEventListener('visibilitychange', () => {
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyChrome);
 applyChrome();
+// Nach Neuladen mitten im Kochen oder Einkaufen: Bildschirm gleich wieder anlassen.
+if (wantAwake()) keepAwake(true);
