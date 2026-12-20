@@ -1287,10 +1287,48 @@ function unlockAudio() {
     g.gain.value = 0; o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.02);
   } catch (e) {}
 }
+// Weckton als echte Tondatei (WAV, im Browser erzeugt): Ein <audio>-Element spielt Safari auch bei Lautlos-Schalter ab,
+// Web Audio nicht. Freigeschaltet wird es beim Antippen eines Timers; dann darf es später ohne Berührung klingeln.
+let alarmEl = null, alarmReady = false;
+function alarmWav() {
+  const rate = 22050, lead = 0.4, beepLen = 0.16, gap = 0.1, groups = 2, pause = 0.35;
+  const total = lead + groups * (3 * (beepLen + gap) + pause);
+  const n = Math.round(total * rate), data = new Int16Array(n);
+  for (let g = 0; g < groups; g++) for (let b = 0; b < 3; b++) {
+    const start = lead + g * (3 * (beepLen + gap) + pause) + b * (beepLen + gap);
+    for (let i = 0; i < beepLen * rate; i++) {
+      const tt = i / rate, env = Math.min(1, tt / 0.01, (beepLen - tt) / 0.02);
+      const v = Math.sin(2 * Math.PI * 1046 * tt) * 0.7 + Math.sin(2 * Math.PI * 2093 * tt) * 0.2;
+      data[Math.round(start * rate) + i] = Math.max(-1, Math.min(1, v * env * 0.9)) * 32767;
+    }
+  }
+  const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+  const str = (o, x) => [...x].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+  dv.setUint16(22, 1, true); dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  str(36, 'data'); dv.setUint32(40, n * 2, true);
+  new Int16Array(buf, 44).set(data);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+function unlockAlarm() {
+  if (alarmReady) return;
+  try {
+    if (!alarmEl) { alarmEl = new Audio(URL.createObjectURL(alarmWav())); alarmEl.preload = 'auto'; alarmEl.setAttribute('playsinline', ''); }
+    // Die Datei beginnt mit Stille: kurz anspielen und gleich anhalten schaltet sie frei, ohne dass man etwas hört.
+    alarmEl.play().then(() => { alarmEl.pause(); alarmEl.currentTime = 0; alarmReady = true; }).catch(() => {});
+  } catch (e) {}
+}
+
 function beep() {
   navigator.vibrate?.([300, 150, 300]);
-  if (!audioCtx) return;
   setRinging(true);
+  if (alarmEl && alarmReady) {
+    try { alarmEl.currentTime = 0; alarmEl.play().catch(webBeep); return; } catch (e) {}
+  }
+  webBeep();
+}
+function webBeep() {
+  if (!audioCtx) return;
   try {
     audioCtx.resume();
     const t0 = audioCtx.currentTime;
@@ -1305,6 +1343,7 @@ function beep() {
 
 function startTimer(secs, text) {
   unlockAudio();
+  unlockAlarm();
   const c = state.cook;
   if (c.timers.some(x => !x.done && x.step === c.page && x.secs === secs)) return toast(t('timerRunning'));
   c.timers.push({ id: uid(), step: c.page, secs, text, end: Date.now() + secs * 1000, done: false });
@@ -1344,7 +1383,7 @@ function timerTap(id) {
 }
 
 // Nach Neuladen (z. B. App vom Home-Bildschirm neu geöffnet) braucht der Ton wieder eine Berührung: die erste im Kochmodus genügt.
-document.addEventListener('pointerdown', () => { if (state.cook) unlockAudio(); }, true);
+document.addEventListener('pointerdown', () => { if (state.cook) { unlockAudio(); if (state.cook.timers.length) unlockAlarm(); } }, true);
 
 // Wischen und Tastatur (iPad mit Tastatur) blättern durch die Schritte.
 let touch0 = null;
