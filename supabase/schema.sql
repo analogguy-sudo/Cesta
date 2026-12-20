@@ -182,4 +182,4 @@ end $$;
 alter table public.cesta_recipes add column if not exists course text not null default '';
 alter table public.cesta_recipes drop constraint if exists cesta_recipes_course_check;
 alter table public.cesta_recipes add constraint cesta_recipes_course_check
-  check (course in ('', 'starter', 'tapas', 'main', 'grill', 'dessert', 'snack', 'sauce'));
+  check (course in ('', 'starter', 'tapas', 'main', 'grill', 'dessert', 'baking', 'snack', 'sauce'));
