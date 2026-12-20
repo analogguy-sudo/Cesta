@@ -188,3 +188,30 @@ alter table public.cesta_recipes add constraint cesta_recipes_course_check
 alter table public.cesta_recipes add column if not exists favorite boolean not null default false;
 alter table public.cesta_recipes add column if not exists notes text not null default '';
 alter table public.cesta_recipes add column if not exists cooked jsonb not null default '[]'::jsonb;
+
+-- Wochenplan: pro Tag geplante Rezepte (oder freier Text wie „Reste“, „Essen gehen“).
+create table if not exists public.cesta_plan (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.cesta_households on delete cascade,
+  day date not null,
+  recipe_id uuid references public.cesta_recipes on delete cascade,
+  text text not null default '',
+  servings integer not null default 0 check (servings >= 0),
+  updated_at timestamptz not null default now()
+);
+create index if not exists cesta_plan_household_day_idx on public.cesta_plan (household_id, day);
+create index if not exists cesta_plan_recipe_idx on public.cesta_plan (recipe_id);
+alter table public.cesta_plan enable row level security;
+drop policy if exists "Cesta: Wochenplan des Haushalts" on public.cesta_plan;
+create policy "Cesta: Wochenplan des Haushalts" on public.cesta_plan for all to authenticated
+  using (public.cesta_is_member(household_id)) with check (public.cesta_is_member(household_id));
+revoke all on public.cesta_plan from anon;
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cesta_plan') then
+    alter publication supabase_realtime add table public.cesta_plan;
+  end if;
+end $$;
+
+-- Menge aus Rezepten/Wochenplan als Hinweis auf der Einkaufsliste („1,2 kg“); leer, sobald das Produkt nicht mehr auf der Liste steht.
+alter table public.cesta_products add column if not exists list_note text not null default '';

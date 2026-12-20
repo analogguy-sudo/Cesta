@@ -55,6 +55,11 @@ const T = {
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
     missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
     course: 'Gang', allCourses: 'Alle', noCourse: 'Ohne Zuordnung',
+    weekPlan: 'Wochenplan', thisWeek: 'Diese Woche', nextWeek: 'Nächste Woche', lastWeek: 'Letzte Woche', today: 'Heute', add: 'Hinzufügen',
+    servingsN: n => `${n} Portionen`, planIt: 'Einplanen', planWhen: x => `„${x}“ einplanen`, planAdded: x => `Eingeplant: ${x}`,
+    planText: 'Oder ohne Rezept', planTextPh: 'z. B. Reste, Essen gehen', planToList: n => `Fehlendes für die Woche auf die Liste (${n})`,
+    planAllThere: 'Für die Woche ist alles da', planToListTitle: 'Einkauf für den Wochenplan',
+    planToListHint: 'Mengen aus allen Rezepten ab heute zusammengerechnet. Was im Vorrat ist, ist nicht angehakt.',
     notes: 'Notizen', notesHint: 'z. B. „nächstes Mal weniger Salz“ – erscheint auch im Kochmodus.', favorites: 'Favoriten',
     favOn: 'Zu Favoriten', favOff: 'Aus Favoriten entfernen', cookedInfo: (n, when) => `${n}× gekocht · zuletzt ${when}`, neverCooked: 'Noch nie gekocht',
     cookable: 'Was kann ich kochen?', cookableHint: 'Abgeglichen mit eurem Vorrat. Wasser zählt immer als da.', canCookAll: 'Alles da', canCookFew: 'Fehlt nur wenig', canCookMore: 'Fehlt mehr',
@@ -123,6 +128,11 @@ const T = {
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
     missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
     course: 'Tipo de plato', allCourses: 'Todas', noCourse: 'Sin tipo',
+    weekPlan: 'Menú semanal', thisWeek: 'Esta semana', nextWeek: 'La semana que viene', lastWeek: 'La semana pasada', today: 'Hoy', add: 'Añadir',
+    servingsN: n => `${n} raciones`, planIt: 'Planificar', planWhen: x => `Planificar «${x}»`, planAdded: x => `Planificado: ${x}`,
+    planText: 'O sin receta', planTextPh: 'p. ej. sobras, comer fuera', planToList: n => `Lo que falta para la semana a la lista (${n})`,
+    planAllThere: 'Tenéis todo para la semana', planToListTitle: 'Compra para el menú semanal',
+    planToListHint: 'Cantidades sumadas de todas las recetas desde hoy. Lo que hay en la despensa no está marcado.',
     notes: 'Notas', notesHint: 'p. ej. «la próxima vez menos sal»; también aparece en el modo cocina.', favorites: 'Favoritas',
     favOn: 'Añadir a favoritas', favOff: 'Quitar de favoritas', cookedInfo: (n, when) => `Cocinada ${n} ${n === 1 ? 'vez' : 'veces'} · última ${when}`, neverCooked: 'Aún no cocinada',
     cookable: '¿Qué puedo cocinar?', cookableHint: 'Comparado con vuestra despensa. El agua siempre cuenta como disponible.', canCookAll: 'Está todo', canCookFew: 'Falta poco', canCookMore: 'Falta más',
@@ -161,7 +171,8 @@ const state = {
   theme: store.get('theme') || 'system',
   tab: store.get('tab') || 'list',
   shopping: store.get('shopping') === '1',
-  select: null, household: null, user: null, categories: [], products: new Map(), recipes: new Map(), members: [], invite: null, live: false,
+  select: null, household: null, user: null, categories: [], products: new Map(), recipes: new Map(), plan: new Map(), members: [], invite: null, live: false,
+  planView: store.get('planView') === '1', week: 0,
   recipe: null, portions: {}, course: store.get('course') || '', cook: (() => { try { return JSON.parse(store.get('cook')) || null; } catch (e) { return null; } })()
 };
 const t = (k, ...a) => { const v = T[state.lang][k] ?? T.de[k]; return typeof v === 'function' ? v(...a) : v; };
@@ -187,14 +198,17 @@ function supabaseBackend() {
     async logout() { await sb.auth.signOut(); },
     async household() { return must(await sb.rpc('cesta_my_household')); },
     async load(h) {
-      const [c, p, r] = await Promise.all([
+      const since = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
+      const [c, p, r, w] = await Promise.all([
         sb.from('cesta_categories').select('*').eq('household_id', h).order('sort'),
         sb.from('cesta_products').select('*').eq('household_id', h),
-        sb.from('cesta_recipes').select('*').eq('household_id', h)
+        sb.from('cesta_recipes').select('*').eq('household_id', h),
+        sb.from('cesta_plan').select('*').eq('household_id', h).gte('day', since)
       ]);
-      // Fehlt die Rezepttabelle noch, läuft der Rest der App trotzdem.
+      // Fehlen Rezept- oder Plantabelle noch, läuft der Rest der App trotzdem.
       if (r.error) console.warn('Rezepte nicht geladen:', r.error.message);
-      return { categories: must(c), products: must(p), recipes: r.data || [] };
+      if (w.error) console.warn('Wochenplan nicht geladen:', w.error.message);
+      return { categories: must(c), products: must(p), recipes: r.data || [], plan: w.data || [] };
     },
     async save(table, rows) { must(await sb.from('cesta_' + table).upsert(rows)); },
     async remove(table, id) { must(await sb.from('cesta_' + table).delete().eq('id', id)); },
@@ -214,7 +228,7 @@ function supabaseBackend() {
     subscribe(h, onChange, onStatus) {
       if (channel) sb.removeChannel(channel);
       channel = sb.channel('cesta-' + h);
-      for (const table of ['products', 'categories', 'recipes']) {
+      for (const table of ['products', 'categories', 'recipes', 'plan']) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table: 'cesta_' + table, filter: 'household_id=eq.' + h },
           payload => onChange(table, payload.eventType, payload.eventType === 'DELETE' ? payload.old : payload.new));
       }
@@ -227,7 +241,7 @@ function demoBackend() {
   const read = () => {
     let d; try { d = JSON.parse(store.get('demo')); } catch (e) {}
     d = d || {};
-    for (const k of ['categories', 'products', 'recipes']) d[k] = d[k] || [];
+    for (const k of ['categories', 'products', 'recipes', 'plan']) d[k] = d[k] || [];
     return d;
   };
   const write = d => store.set('demo', JSON.stringify(d));
@@ -244,7 +258,7 @@ function demoBackend() {
     },
     async remove(table, id) { const d = read(); d[table] = d[table].filter(x => x.id !== id); write(d); },
     async removeMany(table, ids) { const d = read(), drop = new Set(ids); d[table] = d[table].filter(x => !drop.has(x.id)); write(d); },
-    async clear() { const d = read(); write({ categories: [], products: [], recipes: d.recipes }); },
+    async clear() { const d = read(); write({ categories: [], products: [], recipes: d.recipes, plan: d.plan }); },
     async createInvite() { return 'DEMO1234'; },
     async join() { throw new Error('Demo'); },
     async members() { return ['demo@cesta']; },
@@ -261,7 +275,9 @@ let reloadTimer = null;
 async function persist(table, rows) {
   rows = [].concat(rows);
   for (const r of rows) {
-    if (table === 'products' || table === 'recipes') { r.updated_at = new Date().toISOString(); state[table].set(r.id, r); }
+    // Mengenhinweis gilt nur, solange das Produkt auf der Liste steht.
+    if (table === 'products' && !r.on_list && r.list_note) r.list_note = '';
+    if (table === 'products' || table === 'recipes' || table === 'plan') { r.updated_at = new Date().toISOString(); state[table].set(r.id, r); }
     else { const i = state.categories.findIndex(c => c.id === r.id); i < 0 ? state.categories.push(r) : state.categories[i] = r; }
   }
   render();
@@ -269,7 +285,7 @@ async function persist(table, rows) {
   catch (e) { console.error(e); failed(); }
 }
 async function erase(table, id) {
-  if (table === 'products' || table === 'recipes') state[table].delete(id); else state.categories = state.categories.filter(c => c.id !== id);
+  if (table === 'products' || table === 'recipes' || table === 'plan') state[table].delete(id); else state.categories = state.categories.filter(c => c.id !== id);
   render();
   try { await db.remove(table, id); } catch (e) { console.error(e); failed(); }
 }
@@ -343,7 +359,8 @@ function fillIcons() {
 // ---------- Laden ----------
 
 async function loadData() {
-  const { categories, products, recipes } = await db.load(state.household);
+  const { categories, products, recipes, plan } = await db.load(state.household);
+  state.plan = new Map((plan || []).map(x => [x.id, x]));
   state.categories = categories.sort((a, b) => a.sort - b.sort);
   state.products = new Map(products.map(p => [p.id, p]));
   state.recipes = new Map((recipes || []).map(r => [r.id, r]));
@@ -365,7 +382,7 @@ async function seedDefaults() {
 
 let renderQueued = false;
 function onRemote(table, type, row) {
-  if (table === 'products' || table === 'recipes') type === 'DELETE' ? state[table].delete(row.id) : state[table].set(row.id, row);
+  if (table === 'products' || table === 'recipes' || table === 'plan') type === 'DELETE' ? state[table].delete(row.id) : state[table].set(row.id, row);
   else {
     state.categories = state.categories.filter(c => c.id !== row.id);
     if (type !== 'DELETE') state.categories.push(row);
@@ -481,7 +498,7 @@ function render() {
   // Das Sortiment liegt unter den Einstellungen; deren Reiter bleibt dabei markiert.
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === (state.tab === 'catalog' ? 'settings' : state.tab)));
   $('#view-title').textContent = t({ list: 'tabList', stock: 'tabStock', catalog: 'tabCatalog', recipes: 'tabRecipes', settings: 'tabSettings' }[state.tab]);
-  $('#search-wrap').hidden = state.tab === 'settings' || (state.tab === 'recipes' && !!state.recipe);
+  $('#search-wrap').hidden = state.tab === 'settings' || (state.tab === 'recipes' && (!!state.recipe || state.planView));
   $('#search').placeholder = t({ list: 'searchList', stock: 'searchStock', catalog: 'searchCatalog', recipes: 'searchRecipes' }[state.tab] || 'searchList');
   $('#view').innerHTML = ({ list: viewList, stock: viewStock, catalog: viewCatalog, recipes: viewRecipes, settings: viewSettings }[state.tab] || viewList)(all);
   if (!$('#suggestions').hidden) renderSuggestions();
@@ -496,7 +513,7 @@ function viewList(all) {
     <div class="actions">${lowBtn}</div></div>`;
   return `<button class="btn primary start" data-action="shop-start">${esc(t('startShopping'))}</button>` + grouped(items).map(g => groupHtml(g, p => `<div class="row${p.done ? ' done' : ''}">
       <button class="tap" data-action="toggle" data-id="${p.id}"><span class="check">${p.done ? '✓' : ''}</span>
-        <span class="emoji">${esc(p.emoji)}</span><span class="name">${esc(label(p))}</span></button>
+        <span class="emoji">${esc(p.emoji)}</span><span class="name">${esc(label(p))}${p.list_note ? `<small>${esc(p.list_note)}</small>` : ''}</span></button>
       ${stepper(p.id, p.list_qty, 'list-qty')}
       <button class="icon-btn" data-action="unlist" data-id="${p.id}" aria-label="${esc(t('delete'))}">✕</button></div>`)).join('')
     + `<div class="actions">${done ? `<button class="btn primary" data-action="finish">${esc(t('finish'))} (${done})</button>` : ''}${lowBtn}</div>`;
@@ -580,7 +597,7 @@ function renderShop() {
   const open = items.filter(p => !p.done), done = items.filter(p => p.done);
   const row = p => `<div class="row${p.done ? ' done' : ''}">
       <button class="tap" data-action="toggle" data-id="${p.id}"><span class="check">${p.done ? '✓' : ''}</span>
-        <span class="emoji">${esc(p.emoji)}</span><span class="name">${esc(label(p))}</span>
+        <span class="emoji">${esc(p.emoji)}</span><span class="name">${esc(label(p))}${p.list_note ? `<small>${esc(p.list_note)}</small>` : ''}</span>
         ${p.list_qty > 1 ? `<span class="qty">${p.list_qty}×</span>` : ''}</button></div>`;
   $('#shop-progress').textContent = t('shopProgress', done.length, items.length);
   $('#shop-bar').style.width = items.length ? (100 * done.length / items.length) + '%' : '0';
@@ -711,8 +728,14 @@ function mentioned(ing, text) {
   });
 }
 
+const recipesSwitch = () => `<div class="seg"><button class="${state.planView ? '' : 'on'}" data-action="plan-view" data-v="">📖 ${esc(t('tabRecipes'))}</button>
+  <button class="${state.planView ? 'on' : ''}" data-action="plan-view" data-v="1">📅 ${esc(t('weekPlan'))}</button></div>`;
 function viewRecipes() {
   if (state.recipe) { const r = state.recipes.get(state.recipe); if (r) return viewRecipe(r); state.recipe = null; }
+  if (state.planView) return recipesSwitch() + viewPlan();
+  return recipesSwitch() + viewRecipeList();
+}
+function viewRecipeList() {
   const q = norm($('#search').value);
   const all = [...state.recipes.values()];
   const found = all.filter(r => !q || norm(r.de).includes(q) || norm(r.es).includes(q)).sort(byName);
@@ -770,7 +793,8 @@ function viewRecipe(r) {
       ${other && other !== label(r) ? `<small>${esc(other)}</small>` : ''}
       ${r.course || r.minutes ? `<div class="meta">${[r.course ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : '', r.minutes ? '⏱ ' + t('minShort', r.minutes) : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
       <div class="meta muted">${esc(cookedList(r).length ? t('cookedInfo', cookedList(r).length, ago(cookedList(r).at(-1))) : t('neverCooked'))}</div></div>
-    <button class="btn primary start" data-action="cook-start" data-id="${r.id}">${esc(t('startCooking'))}</button>
+    <div class="start-row"><button class="btn primary start" data-action="cook-start" data-id="${r.id}">${esc(t('startCooking'))}</button>
+      <button class="btn" data-action="plan-recipe" data-id="${r.id}">📅 ${esc(t('planIt'))}</button></div>
     <div class="recipe-cols">
     <div class="group"><h2>${esc(t('ingredients'))}</h2><div class="card">
       <div class="row portions"><span class="name">${esc(t('servingsFor'))}</span>${stepper(r.id, n, 'portions')}<span class="unit">${esc(t('servings'))}</span></div>
@@ -784,6 +808,159 @@ function viewRecipe(r) {
       ${steps.length ? `<ol class="card steps">${steps.map(s => `<li>${stepHtml(s)}</li>`).join('')}</ol>` : `<p class="muted">${esc(t('noSteps'))}</p>`}
       ${r.notes ? `<h2>${esc(t('notes'))}</h2><div class="card notes-card">${esc(r.notes)}</div>` : ''}</div>
     </div>`;
+}
+
+// ---------- Wochenplan ----------
+
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fromKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+function weekDays(offset = state.week) {
+  const now = new Date(), mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7) + offset * 7);
+  return [...Array(7)].map((_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
+}
+const dayLabel = d => d.toLocaleDateString(state.lang, { weekday: 'long', day: 'numeric', month: 'numeric' });
+const planEntries = key => [...state.plan.values()].filter(x => x.day === key && (x.text || state.recipes.has(x.recipe_id)))
+  .sort((a, b) => String(a.updated_at || '').localeCompare(String(b.updated_at || '')));
+const planServings = x => x.servings || state.recipes.get(x.recipe_id)?.servings || 2;
+
+function viewPlan() {
+  const days = weekDays(), today = dayKey(new Date());
+  const first = days[0], last = days[6];
+  const range = `${first.toLocaleDateString(state.lang, { day: 'numeric', month: 'short' })} – ${last.toLocaleDateString(state.lang, { day: 'numeric', month: 'short' })}`;
+  const name = state.week === 0 ? t('thisWeek') : state.week === 1 ? t('nextWeek') : state.week === -1 ? t('lastWeek') : range;
+  const entry = x => {
+    const r = state.recipes.get(x.recipe_id);
+    if (!r) return `<div class="row plan-row"><span class="emoji">📝</span><span class="name">${esc(x.text)}</span>
+      <button class="icon-btn" data-action="plan-del" data-id="${x.id}" aria-label="${esc(t('delete'))}">✕</button></div>`;
+    return `<div class="row plan-row"><button class="tap" data-action="recipe-open" data-id="${r.id}"><span class="emoji">${esc(r.emoji)}</span>
+        <span class="name">${esc(label(r))}<small>${esc([r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', t('servings')].filter(Boolean).join(' · '))}</small></span></button>
+      ${stepper(x.id, planServings(x), 'plan-servings')}
+      <button class="icon-btn" data-action="plan-del" data-id="${x.id}" aria-label="${esc(t('delete'))}">✕</button></div>`;
+  };
+  const shop = planShopping();
+  const open = shop.filter(x => x.status === 'missing' || x.status === 'new').length;
+  return `<div class="week-nav"><button class="icon-btn" data-action="plan-week" data-d="-1" aria-label="‹">‹</button>
+      <div><b>${esc(name)}</b>${state.week >= -1 && state.week <= 1 ? `<small>${esc(range)}</small>` : ''}</div>
+      <button class="icon-btn" data-action="plan-week" data-d="1" aria-label="›">›</button></div>
+    ${days.map(d => { const k = dayKey(d), list = planEntries(k); return `<div class="group plan-day${k === today ? ' today' : ''}${k < today ? ' past' : ''}">
+      <h2>${esc(dayLabel(d))}${k === today ? ` <span class="badge-today">${esc(t('today'))}</span>` : ''}
+        <button class="link-btn plan-add" data-action="plan-add" data-v="${k}">＋ ${esc(t('add'))}</button></h2>
+      ${list.length ? `<div class="card">${list.map(entry).join('')}</div>` : ''}</div>`; }).join('')}
+    ${shop.length ? `<div class="actions"><button class="btn${open ? ' primary' : ' quiet'}" data-action="plan-tolist">${esc(open ? t('planToList', open) : t('planAllThere'))}</button></div>` : ''}`;
+}
+
+// Alle Zutaten der geplanten Rezepte dieser Woche (ab heute), je Produkt zusammengerechnet.
+function planShopping() {
+  const today = dayKey(new Date()), keys = weekDays().map(dayKey).filter(k => k >= today);
+  const out = new Map();
+  for (const x of [...state.plan.values()].filter(x => keys.includes(x.day))) {
+    const r = state.recipes.get(x.recipe_id);
+    if (!r) continue;
+    const f = planServings(x) / r.servings;
+    for (const ing of r.ingredients || []) {
+      const p = ingProduct(ing), key = p ? p.id : 'new:' + norm(ing.de || ing.es);
+      if (/^(wasser|agua)$/.test(norm(ingName(ing, p)))) continue;
+      const e = out.get(key) || { key, p, ing, amounts: {}, recipes: new Set(), status: ingStatus(ing) };
+      // g/kg und ml/l zusammenfassen, Prisen nicht vervielfachen.
+      let q = ing.qty, u = ing.unit || '';
+      if (q != null) {
+        if (u === 'kg') { q *= 1000; u = 'g'; } if (u === 'l') { q *= 1000; u = 'ml'; } if (u === '') u = 'piece';
+        e.amounts[u] = (e.amounts[u] || 0) + q * (u === 'pinch' ? 1 : f);
+      }
+      e.recipes.add(label(r));
+      out.set(key, e);
+    }
+  }
+  return [...out.values()].sort((a, b) => ingName(a.ing, a.p).localeCompare(ingName(b.ing, b.p), state.lang));
+}
+const amountText = amounts => Object.entries(amounts).map(([u, q]) => {
+  if (u === 'g' && q >= 1000) return qtyText({ qty: q / 1000, unit: 'kg' }, 1);
+  if (u === 'ml' && q >= 1000) return qtyText({ qty: q / 1000, unit: 'l' }, 1);
+  return qtyText({ qty: q, unit: u }, 1);
+}).filter(Boolean).join(' + ');
+
+function openPlanToList() {
+  const items = planShopping();
+  sheet.classList.remove('wide');
+  sheetForm.innerHTML = `<h3>${esc(t('planToListTitle'))}</h3><p class="muted hint">${esc(t('planToListHint'))}</p>
+    <div class="card pick-list">${items.map((x, i) => {
+      const hint = { stock: '✓ ' + t('statusStock'), list: '🧺 ' + t('statusList'), missing: t('statusMissing'), new: t('notInCatalog') }[x.status];
+      return `<label class="row"><input type="checkbox" data-i="${i}"${x.status === 'missing' || x.status === 'new' ? ' checked' : ''}${x.status === 'list' ? ' disabled' : ''}>
+        <span class="emoji">${esc(x.p?.emoji || '•')}</span><span class="name">${esc(ingName(x.ing, x.p))}<small>${esc([hint, [...x.recipes].join(', ')].join(' · '))}</small></span>
+        <span class="qty">${esc(amountText(x.amounts))}</span></label>`;
+    }).join('')}</div>
+    <div class="sheet-actions"><span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button>
+      <button type="submit" class="btn primary" id="tolist-go"></button></div>`;
+  const count = () => sheetForm.querySelectorAll('[data-i]:checked').length;
+  const upd = () => { $('#tolist-go').textContent = t('putOnList', count()); $('#tolist-go').disabled = !count(); };
+  upd();
+  sheetForm.onchange = upd;
+  sheetForm.onclick = e => { if (e.target.closest('[data-sheet]')?.dataset.sheet === 'cancel') sheet.close(); };
+  sheetForm.onsubmit = e => {
+    e.preventDefault();
+    const picked = [...sheetForm.querySelectorAll('[data-i]:checked')].map(x => items[+x.dataset.i]);
+    sheet.close();
+    if (!picked.length) return toast(t('nothingSelected'));
+    const changed = [];
+    for (const x of picked) {
+      let p = x.p;
+      if (!p) {
+        const guess = guessFor(x.ing.de, x.ing.es);
+        p = newProduct({ de: x.ing.de, es: x.ing.es || x.ing.de, emoji: guess?.emoji || GENERIC, category_id: categoryFor(guess ? guess.cat : 15)?.id || null });
+      }
+      changed.push({ ...p, on_list: true, done: false, list_qty: p.on_list && !p.done ? p.list_qty : 1, list_note: amountText(x.amounts) });
+    }
+    persist('products', changed);
+    toast(t('addedLow', changed.length));
+  };
+  sheet.showModal();
+}
+
+function openPlanAdd(key, recipe) {
+  sheet.classList.remove('wide');
+  if (recipe) {
+    // Aus einem Rezept heraus: Tag wählen (die nächsten 14 Tage).
+    const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d; });
+    sheetForm.innerHTML = `<h3>${esc(t('planWhen', label(recipe)))}</h3>
+      <div class="card pick-list">${days.map(d => `<button type="button" class="row tap" data-day="${dayKey(d)}"><span class="name">${esc(dayLabel(d))}${dayKey(d) === dayKey(new Date()) ? ` · ${esc(t('today'))}` : ''}
+        <small>${esc(planEntries(dayKey(d)).map(x => state.recipes.get(x.recipe_id) ? label(state.recipes.get(x.recipe_id)) : x.text).join(', '))}</small></span></button>`).join('')}</div>
+      <div class="sheet-actions"><span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button></div>`;
+    sheetForm.onclick = e => {
+      if (e.target.closest('[data-sheet]')?.dataset.sheet === 'cancel') return sheet.close();
+      const b = e.target.closest('[data-day]');
+      if (!b) return;
+      sheet.close();
+      persist('plan', { id: uid(), household_id: state.household, day: b.dataset.day, recipe_id: recipe.id, text: '', servings: portionsFor(recipe) });
+      toast(t('planAdded', dayLabel(fromKey(b.dataset.day))));
+    };
+    sheetForm.onsubmit = e => e.preventDefault();
+    return sheet.showModal();
+  }
+  const list = [...state.recipes.values()].sort((a, b) => (b.favorite - a.favorite) || byName(a, b));
+  sheetForm.innerHTML = `<h3>${esc(dayLabel(fromKey(key)))}</h3>
+    <input type="search" id="plan-search" placeholder="${esc(t('searchRecipes'))}" autocomplete="off">
+    <div class="card pick-list" id="plan-pick">${list.map(r => `<button type="button" class="row tap" data-rid="${r.id}" data-n="${esc(norm(r.de) + ' ' + norm(r.es))}">
+      <span class="emoji">${esc(r.emoji)}</span><span class="name">${r.favorite ? '<span class="fav-mark">♥</span> ' : ''}${esc(label(r))}<small>${esc(r.course ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : '')}</small></span></button>`).join('')}</div>
+    <label>${esc(t('planText'))}<input name="text" placeholder="${esc(t('planTextPh'))}"></label>
+    <div class="sheet-actions"><span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button>
+      <button type="submit" class="btn primary">${esc(t('add'))}</button></div>`;
+  $('#plan-search').oninput = e => { const q = norm(e.target.value); sheetForm.querySelectorAll('[data-rid]').forEach(b => { b.hidden = !!q && !b.dataset.n.includes(q); }); };
+  sheetForm.onclick = e => {
+    if (e.target.closest('[data-sheet]')?.dataset.sheet === 'cancel') return sheet.close();
+    const b = e.target.closest('[data-rid]');
+    if (!b) return;
+    const r = state.recipes.get(b.dataset.rid);
+    sheet.close();
+    persist('plan', { id: uid(), household_id: state.household, day: key, recipe_id: r.id, text: '', servings: r.servings });
+  };
+  sheetForm.onsubmit = e => {
+    e.preventDefault();
+    const text = sheetForm.elements.text.value.trim();
+    if (!text) return;
+    sheet.close();
+    persist('plan', { id: uid(), household_id: state.household, day: key, recipe_id: null, text, servings: 0 });
+  };
+  sheet.showModal();
 }
 
 const newRecipe = () => ({ id: uid(), household_id: state.household, de: '', es: '', emoji: '🍲', course: COURSES.includes(state.course) ? state.course : '',
@@ -902,7 +1079,7 @@ function openToList(r) {
         ing.product_id = p.id; relinked = true;
       } else if (ing.product_id !== p.id) { ing.product_id = p.id; relinked = true; }
       const cur = changed.get(p.id) || p;
-      if (!(cur.on_list && !cur.done)) changed.set(p.id, { ...cur, on_list: true, done: false, list_qty: 1 });
+      if (!(cur.on_list && !cur.done)) changed.set(p.id, { ...cur, on_list: true, done: false, list_qty: 1, list_note: qtyText(ing, portionsFor(r) / r.servings) });
     }
     if (changed.size) persist('products', [...changed.values()]);
     if (relinked) persist('recipes', { ...r, ingredients: nextIngs });
@@ -1826,6 +2003,13 @@ document.addEventListener('click', async e => {
     case 'course-filter': state.course = b.dataset.v; store.set('course', state.course || null); render(); break;
     case 'recipe-edit': if (r) openRecipe(r); break;
     case 'recipe-fav': if (r) persist('recipes', { ...r, favorite: !r.favorite }); break;
+    case 'plan-view': state.planView = !!b.dataset.v; store.set('planView', state.planView ? '1' : null); $('#search').value = ''; render(); scrollTo(0, 0); break;
+    case 'plan-week': state.week += d; render(); break;
+    case 'plan-add': openPlanAdd(b.dataset.v); break;
+    case 'plan-recipe': if (r) openPlanAdd(null, r); break;
+    case 'plan-del': erase('plan', b.dataset.id); break;
+    case 'plan-servings': { const x = state.plan.get(b.dataset.id); if (x && planServings(x) + d >= 1) persist('plan', { ...x, servings: planServings(x) + d }); break; }
+    case 'plan-tolist': openPlanToList(); break;
     case 'recipe-tolist': if (r) openToList(r); break;
     case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;
     case 'cook-start': if (r) startCooking(r); break;

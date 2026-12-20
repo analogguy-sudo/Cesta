@@ -360,3 +360,24 @@ dialog { max-height: calc(100dvh - 24px); }
 .fav-mark { color: #e5484d; }
 .notes-card { padding: 12px 16px; white-space: pre-wrap; line-height: 1.5; }
 .recipe-hero .meta.muted { font-size: 13px; margin-top: 2px; }
+
+/* Rezepte | Wochenplan */
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 4px 0 12px; border-radius: 12px; background: var(--line); }
+.seg button { padding: 9px 8px; border-radius: 9px; font-weight: 600; font-size: 15px; color: var(--muted); background: transparent; }
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 4px; text-align: center; }
+.week-nav b { display: block; font-size: 17px; }
+.week-nav small { color: var(--muted); font-size: 13px; }
+.week-nav .icon-btn { font-size: 26px; width: 44px; height: 44px; }
+.plan-day h2 { display: flex; align-items: center; gap: 8px; }
+.plan-day h2 .plan-add { margin-left: auto; font-size: 14px; text-transform: none; letter-spacing: 0; padding: 4px 0; }
+.plan-day.past { opacity: .55; }
+.plan-day.today h2 { color: var(--accent); }
+.badge-today { background: var(--accent); color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; letter-spacing: .03em; }
+.plan-row .tap { flex: 1; min-width: 0; }
+.start-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: stretch; }
+.start-row { margin-top: 12px; }
+.start-row .btn { margin: 0; }
+#plan-search { margin-bottom: 8px; }
+#plan-pick { max-height: 42dvh; overflow: auto; }
+.pick-list .row.tap { width: 100%; text-align: left; background: none; }
