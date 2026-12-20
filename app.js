@@ -55,6 +55,10 @@ const T = {
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
     missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
     course: 'Gang', allCourses: 'Alle', noCourse: 'Ohne Zuordnung',
+    manageStores: '🏪 Läden & Reihenfolge', storesHint: 'Liste so sortieren, wie ihr durch den Laden geht', stores: 'Läden',
+    storesIntro: 'Pro Laden die Kategorien in die Reihenfolge bringen, in der ihr durch den Laden geht. Auf der Liste und beim Einkaufen oben den Laden wählen.',
+    newStore: 'Neuer Laden', storeName: 'Name', storeNamePh: 'z. B. Mercadona', storeOrder: 'Reihenfolge im Laden',
+    storeOrderHint: 'Mit ↑ und ↓ sortieren – was ihr zuerst seht, nach oben.', confirmDeleteStore: x => `Laden „${x}“ löschen?`, standardOrder: 'Standard',
     weekPlan: 'Wochenplan', thisWeek: 'Diese Woche', nextWeek: 'Nächste Woche', lastWeek: 'Letzte Woche', today: 'Heute', add: 'Hinzufügen',
     servingsN: n => `${n} Portionen`, planIt: 'Einplanen', planWhen: x => `„${x}“ einplanen`, planAdded: x => `Eingeplant: ${x}`,
     planText: 'Oder ohne Rezept', planTextPh: 'z. B. Reste, Essen gehen', planToList: n => `Fehlendes für die Woche auf die Liste (${n})`,
@@ -128,6 +132,10 @@ const T = {
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
     missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
     course: 'Tipo de plato', allCourses: 'Todas', noCourse: 'Sin tipo',
+    manageStores: '🏪 Tiendas y orden', storesHint: 'Ordena la lista según el recorrido por la tienda', stores: 'Tiendas',
+    storesIntro: 'Para cada tienda, pon las categorías en el orden en que recorréis la tienda. En la lista y al comprar, elige la tienda arriba.',
+    newStore: 'Nueva tienda', storeName: 'Nombre', storeNamePh: 'p. ej. Mercadona', storeOrder: 'Orden en la tienda',
+    storeOrderHint: 'Ordena con ↑ y ↓: lo primero que veis, arriba.', confirmDeleteStore: x => `¿Eliminar la tienda «${x}»?`, standardOrder: 'Estándar',
     weekPlan: 'Menú semanal', thisWeek: 'Esta semana', nextWeek: 'La semana que viene', lastWeek: 'La semana pasada', today: 'Hoy', add: 'Añadir',
     servingsN: n => `${n} raciones`, planIt: 'Planificar', planWhen: x => `Planificar «${x}»`, planAdded: x => `Planificado: ${x}`,
     planText: 'O sin receta', planTextPh: 'p. ej. sobras, comer fuera', planToList: n => `Lo que falta para la semana a la lista (${n})`,
@@ -171,7 +179,7 @@ const state = {
   theme: store.get('theme') || 'system',
   tab: store.get('tab') || 'list',
   shopping: store.get('shopping') === '1',
-  select: null, household: null, user: null, categories: [], products: new Map(), recipes: new Map(), plan: new Map(), members: [], invite: null, live: false,
+  select: null, household: null, user: null, categories: [], products: new Map(), recipes: new Map(), plan: new Map(), stores: new Map(), storeId: store.get('store') || '', members: [], invite: null, live: false,
   planView: store.get('planView') === '1', week: 0,
   recipe: null, portions: {}, course: store.get('course') || '', cook: (() => { try { return JSON.parse(store.get('cook')) || null; } catch (e) { return null; } })()
 };
@@ -199,16 +207,18 @@ function supabaseBackend() {
     async household() { return must(await sb.rpc('cesta_my_household')); },
     async load(h) {
       const since = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
-      const [c, p, r, w] = await Promise.all([
+      const [c, p, r, w, st] = await Promise.all([
         sb.from('cesta_categories').select('*').eq('household_id', h).order('sort'),
         sb.from('cesta_products').select('*').eq('household_id', h),
         sb.from('cesta_recipes').select('*').eq('household_id', h),
-        sb.from('cesta_plan').select('*').eq('household_id', h).gte('day', since)
+        sb.from('cesta_plan').select('*').eq('household_id', h).gte('day', since),
+        sb.from('cesta_stores').select('*').eq('household_id', h)
       ]);
+      if (st.error) console.warn('Läden nicht geladen:', st.error.message);
       // Fehlen Rezept- oder Plantabelle noch, läuft der Rest der App trotzdem.
       if (r.error) console.warn('Rezepte nicht geladen:', r.error.message);
       if (w.error) console.warn('Wochenplan nicht geladen:', w.error.message);
-      return { categories: must(c), products: must(p), recipes: r.data || [], plan: w.data || [] };
+      return { categories: must(c), products: must(p), recipes: r.data || [], plan: w.data || [], stores: st.data || [] };
     },
     async save(table, rows) { must(await sb.from('cesta_' + table).upsert(rows)); },
     async remove(table, id) { must(await sb.from('cesta_' + table).delete().eq('id', id)); },
@@ -228,7 +238,7 @@ function supabaseBackend() {
     subscribe(h, onChange, onStatus) {
       if (channel) sb.removeChannel(channel);
       channel = sb.channel('cesta-' + h);
-      for (const table of ['products', 'categories', 'recipes', 'plan']) {
+      for (const table of ['products', 'categories', 'recipes', 'plan', 'stores']) {
         channel.on('postgres_changes', { event: '*', schema: 'public', table: 'cesta_' + table, filter: 'household_id=eq.' + h },
           payload => onChange(table, payload.eventType, payload.eventType === 'DELETE' ? payload.old : payload.new));
       }
@@ -241,7 +251,7 @@ function demoBackend() {
   const read = () => {
     let d; try { d = JSON.parse(store.get('demo')); } catch (e) {}
     d = d || {};
-    for (const k of ['categories', 'products', 'recipes', 'plan']) d[k] = d[k] || [];
+    for (const k of ['categories', 'products', 'recipes', 'plan', 'stores']) d[k] = d[k] || [];
     return d;
   };
   const write = d => store.set('demo', JSON.stringify(d));
@@ -258,7 +268,7 @@ function demoBackend() {
     },
     async remove(table, id) { const d = read(); d[table] = d[table].filter(x => x.id !== id); write(d); },
     async removeMany(table, ids) { const d = read(), drop = new Set(ids); d[table] = d[table].filter(x => !drop.has(x.id)); write(d); },
-    async clear() { const d = read(); write({ categories: [], products: [], recipes: d.recipes, plan: d.plan }); },
+    async clear() { const d = read(); write({ categories: [], products: [], recipes: d.recipes, plan: d.plan, stores: d.stores }); },
     async createInvite() { return 'DEMO1234'; },
     async join() { throw new Error('Demo'); },
     async members() { return ['demo@cesta']; },
@@ -271,13 +281,15 @@ const db = DEMO ? demoBackend() : supabaseBackend();
 
 // ---------- Schreiben ----------
 
+// Tabellen, die als Map nach id im Zustand liegen (Kategorien sind eine sortierte Liste).
+const MAP_TABLES = ['products', 'recipes', 'plan', 'stores'];
 let reloadTimer = null;
 async function persist(table, rows) {
   rows = [].concat(rows);
   for (const r of rows) {
     // Mengenhinweis gilt nur, solange das Produkt auf der Liste steht.
     if (table === 'products' && !r.on_list && r.list_note) r.list_note = '';
-    if (table === 'products' || table === 'recipes' || table === 'plan') { r.updated_at = new Date().toISOString(); state[table].set(r.id, r); }
+    if (MAP_TABLES.includes(table)) { r.updated_at = new Date().toISOString(); state[table].set(r.id, r); }
     else { const i = state.categories.findIndex(c => c.id === r.id); i < 0 ? state.categories.push(r) : state.categories[i] = r; }
   }
   render();
@@ -285,7 +297,7 @@ async function persist(table, rows) {
   catch (e) { console.error(e); failed(); }
 }
 async function erase(table, id) {
-  if (table === 'products' || table === 'recipes' || table === 'plan') state[table].delete(id); else state.categories = state.categories.filter(c => c.id !== id);
+  if (MAP_TABLES.includes(table)) state[table].delete(id); else state.categories = state.categories.filter(c => c.id !== id);
   render();
   try { await db.remove(table, id); } catch (e) { console.error(e); failed(); }
 }
@@ -359,8 +371,9 @@ function fillIcons() {
 // ---------- Laden ----------
 
 async function loadData() {
-  const { categories, products, recipes, plan } = await db.load(state.household);
+  const { categories, products, recipes, plan, stores } = await db.load(state.household);
   state.plan = new Map((plan || []).map(x => [x.id, x]));
+  state.stores = new Map((stores || []).map(x => [x.id, x]));
   state.categories = categories.sort((a, b) => a.sort - b.sort);
   state.products = new Map(products.map(p => [p.id, p]));
   state.recipes = new Map((recipes || []).map(r => [r.id, r]));
@@ -382,7 +395,7 @@ async function seedDefaults() {
 
 let renderQueued = false;
 function onRemote(table, type, row) {
-  if (table === 'products' || table === 'recipes' || table === 'plan') type === 'DELETE' ? state[table].delete(row.id) : state[table].set(row.id, row);
+  if (MAP_TABLES.includes(table)) type === 'DELETE' ? state[table].delete(row.id) : state[table].set(row.id, row);
   else {
     state.categories = state.categories.filter(c => c.id !== row.id);
     if (type !== 'DELETE') state.categories.push(row);
@@ -469,8 +482,19 @@ function renderSync() {
 const sortedCats = () => [...state.categories].sort((a, b) => a.sort - b.sort);
 const byName = (a, b) => label(a).localeCompare(label(b), state.lang);
 
+const sortedStores = () => [...state.stores.values()].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+const currentStore = () => state.stores.get(state.storeId) || null;
+// Kategorien in der Reihenfolge des gewählten Ladens; nicht einsortierte (z. B. neue) wie gewohnt dahinter.
+function storeCats(st = currentStore()) {
+  const cats = sortedCats();
+  if (!st) return cats;
+  const order = (st.category_order || []).filter(id => cats.some(c => c.id === id));
+  return [...order.map(id => cats.find(c => c.id === id)), ...cats.filter(c => !order.includes(c.id))];
+}
+const storePicker = () => state.stores.size ? `<div class="chips store-chips"><button class="chip-btn${currentStore() ? '' : ' on'}" data-action="pick-store" data-v="">${esc(t('standardOrder'))}</button>
+  ${sortedStores().map(st => `<button class="chip-btn${st.id === state.storeId ? ' on' : ''}" data-action="pick-store" data-v="${st.id}">${esc(st.emoji)} ${esc(st.name)}</button>`).join('')}</div>` : '';
 function grouped(items) {
-  const groups = sortedCats().map(c => ({ cat: c, items: [] }));
+  const groups = storeCats().map(c => ({ cat: c, items: [] }));
   const index = new Map(groups.map(g => [g.cat.id, g]));
   const none = { cat: null, items: [] };
   for (const p of items) (index.get(p.category_id) || none).items.push(p);
@@ -511,7 +535,7 @@ function viewList(all) {
   const lowBtn = lows ? `<button class="btn" data-action="add-low">${esc(t('addLow', lows))}</button>` : '';
   if (!items.length) return `<div class="empty"><div class="big">🧺</div><p><b>${esc(t('emptyList'))}</b><br>${esc(t('emptyListHint'))}</p>
     <div class="actions">${lowBtn}</div></div>`;
-  return `<button class="btn primary start" data-action="shop-start">${esc(t('startShopping'))}</button>` + grouped(items).map(g => groupHtml(g, p => `<div class="row${p.done ? ' done' : ''}">
+  return storePicker() + `<button class="btn primary start" data-action="shop-start">${esc(t('startShopping'))}</button>` + grouped(items).map(g => groupHtml(g, p => `<div class="row${p.done ? ' done' : ''}">
       <button class="tap" data-action="toggle" data-id="${p.id}"><span class="check">${p.done ? '✓' : ''}</span>
         <span class="emoji">${esc(p.emoji)}</span><span class="name">${esc(label(p))}${p.list_note ? `<small>${esc(p.list_note)}</small>` : ''}</span></button>
       ${stepper(p.id, p.list_qty, 'list-qty')}
@@ -567,6 +591,7 @@ function viewSettings() {
   return `<div class="settings">
     <div class="group"><div class="card">
       <button class="row tap-row" data-action="open-catalog"><span class="name">${esc(t('manageCatalog'))}<small>${esc(t('catalogHint', state.products.size, state.categories.length))}</small></span><span class="chev">›</span></button>
+      <button class="row tap-row" data-action="open-stores"><span class="name">${esc(t('manageStores'))}<small>${esc(state.stores.size ? sortedStores().map(s => s.emoji + ' ' + s.name).join(', ') : t('storesHint'))}</small></span><span class="chev">›</span></button>
     </div></div>
     <div class="group"><div class="card">
       <div class="row"><span>${esc(t('language'))}</span>${seg('set-lang', state.lang, [['de', 'Deutsch'], ['es', 'Español']])}</div>
@@ -603,7 +628,7 @@ function renderShop() {
   $('#shop-bar').style.width = items.length ? (100 * done.length / items.length) + '%' : '0';
   $('#shop-finish').textContent = `${t('finish')}${done.length ? ` (${done.length})` : ''}`;
   $('#shop-finish').disabled = !done.length;
-  $('#shop-view').innerHTML = (open.length ? grouped(open).map(g => groupHtml(g, row)).join('')
+  $('#shop-view').innerHTML = storePicker() + (open.length ? grouped(open).map(g => groupHtml(g, row)).join('')
       : `<div class="empty"><div class="big">🛒</div><p><b>${esc(items.length ? t('allInCart') : t('emptyList'))}</b></p></div>`)
     + (done.length ? `<div class="group"><h2>${esc(t('inCart'))}</h2><div class="card">${done.map(row).join('')}</div></div>` : '');
 }
@@ -833,7 +858,7 @@ function viewPlan() {
     if (!r) return `<div class="row plan-row"><span class="emoji">📝</span><span class="name">${esc(x.text)}</span>
       <button class="icon-btn" data-action="plan-del" data-id="${x.id}" aria-label="${esc(t('delete'))}">✕</button></div>`;
     return `<div class="row plan-row"><button class="tap" data-action="recipe-open" data-id="${r.id}"><span class="emoji">${esc(r.emoji)}</span>
-        <span class="name">${esc(label(r))}<small>${esc([r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', t('servings')].filter(Boolean).join(' · '))}</small></span></button>
+        <span class="name">${esc(label(r))}${r.minutes ? `<small>${esc('⏱ ' + t('minShort', r.minutes))}</small>` : ''}</span></button>
       ${stepper(x.id, planServings(x), 'plan-servings')}
       <button class="icon-btn" data-action="plan-del" data-id="${x.id}" aria-label="${esc(t('delete'))}">✕</button></div>`;
   };
@@ -1813,6 +1838,73 @@ function openProduct(p, isNew = false) {
   sheet.showModal();
 }
 
+// ---------- Läden ----------
+
+const STORE_ICONS = '🏪 🛒 🏬 🥖 🥩 🐟 🥬 🧺 💊 🌿 🍷 🐾'.split(' ');
+function openStores() {
+  sheet.classList.remove('wide');
+  const list = sortedStores();
+  sheetForm.innerHTML = `<h3>${esc(t('stores'))}</h3><p class="muted hint">${esc(t('storesIntro'))}</p>
+    ${list.length ? `<div class="card pick-list">${list.map(st => `<button type="button" class="row tap" data-store="${st.id}"><span class="emoji">${esc(st.emoji)}</span>
+      <span class="name">${esc(st.name)}<small>${esc(storeCats(st).slice(0, 4).map(label).join(' → ') + ' …')}</small></span><span class="chev">›</span></button>`).join('')}</div>` : ''}
+    <div class="sheet-actions"><button type="button" class="btn" data-sheet="add">＋ ${esc(t('newStore'))}</button>
+      <span class="spacer"></span><button type="submit" class="btn primary">${esc(t('close'))}</button></div>`;
+  sheetForm.onsubmit = e => { e.preventDefault(); sheet.close(); };
+  sheetForm.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.store) openStore(state.stores.get(b.dataset.store));
+    else if (b.dataset.sheet === 'add') openStore({ id: uid(), household_id: state.household, name: '', emoji: '🏪', category_order: [], sort: state.stores.size }, true);
+  };
+  if (!sheet.open) sheet.showModal();
+}
+
+function openStore(st, isNew = false) {
+  let order = storeCats(st).map(c => c.id), emoji = st.emoji;
+  const draw = () => {
+    const name = sheetForm.elements.name?.value ?? st.name;
+    sheetForm.innerHTML = `<h3>${esc(isNew ? t('newStore') : st.name)}</h3>
+      <label>${esc(t('storeName'))}<input name="name" value="${esc(name)}" placeholder="${esc(t('storeNamePh'))}" required></label>
+      <div class="emoji-picks">${STORE_ICONS.map(e => `<button type="button" data-semoji="${e}" class="${e === emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
+      <div class="field-head">${esc(t('storeOrder'))}</div><p class="muted hint">${esc(t('storeOrderHint'))}</p>
+      <div class="card order-list">${order.map((id, i) => { const c = state.categories.find(x => x.id === id); return `<div class="row">
+        <span class="order-n">${i + 1}</span><span class="name">${esc(label(c))}</span>
+        <button type="button" class="icon-btn" data-mv="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="↑">↑</button>
+        <button type="button" class="icon-btn" data-mv="${i}" data-d="1" ${i < order.length - 1 ? '' : 'disabled'} aria-label="↓">↓</button></div>`; }).join('')}</div>
+      <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-sheet="delete">${esc(t('delete'))}</button>`}
+        <span class="spacer"></span><button type="button" class="btn" data-sheet="back">‹ ${esc(t('stores'))}</button>
+        <button type="submit" class="btn primary">${esc(t('save'))}</button></div>`;
+  };
+  draw();
+  sheetForm.onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.semoji) { emoji = b.dataset.semoji; sheetForm.querySelectorAll('[data-semoji]').forEach(x => x.classList.toggle('on', x === b)); return; }
+    if (b.dataset.mv) {
+      const i = +b.dataset.mv, j = i + +b.dataset.d;
+      [order[i], order[j]] = [order[j], order[i]];
+      draw();
+      sheetForm.querySelectorAll(`[data-mv="${j}"]`)[+b.dataset.d > 0 ? 1 : 0]?.focus();
+      return;
+    }
+    if (b.dataset.sheet === 'back') return openStores();
+    if (b.dataset.sheet === 'delete' && confirm(t('confirmDeleteStore', st.name))) {
+      if (state.storeId === st.id) { state.storeId = ''; store.set('store', null); }
+      erase('stores', st.id);
+      openStores();
+    }
+  };
+  sheetForm.onsubmit = e => {
+    e.preventDefault();
+    const name = sheetForm.elements.name.value.trim();
+    if (!name) return;
+    persist('stores', { ...st, name, emoji, category_order: order });
+    if (isNew) { state.storeId = st.id; store.set('store', st.id); }
+    openStores();
+  };
+  if (!sheet.open) sheet.showModal();
+}
+
 function openCategories() {
   const draw = () => {
     const cats = sortedCats();
@@ -2010,6 +2102,8 @@ document.addEventListener('click', async e => {
     case 'plan-del': erase('plan', b.dataset.id); break;
     case 'plan-servings': { const x = state.plan.get(b.dataset.id); if (x && planServings(x) + d >= 1) persist('plan', { ...x, servings: planServings(x) + d }); break; }
     case 'plan-tolist': openPlanToList(); break;
+    case 'open-stores': openStores(); break;
+    case 'pick-store': state.storeId = b.dataset.v; store.set('store', state.storeId || null); render(); break;
     case 'recipe-tolist': if (r) openToList(r); break;
     case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;
     case 'cook-start': if (r) startCooking(r); break;

@@ -215,3 +215,26 @@ end $$;
 
 -- Menge aus Rezepten/Wochenplan als Hinweis auf der Einkaufsliste („1,2 kg“); leer, sobald das Produkt nicht mehr auf der Liste steht.
 alter table public.cesta_products add column if not exists list_note text not null default '';
+
+-- Läden: Reihenfolge der Kategorien so, wie man durch den jeweiligen Laden geht (Liste von Kategorie-IDs).
+create table if not exists public.cesta_stores (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.cesta_households on delete cascade,
+  name text not null,
+  emoji text not null default '🏪',
+  category_order jsonb not null default '[]'::jsonb,
+  sort integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+create index if not exists cesta_stores_household_idx on public.cesta_stores (household_id);
+alter table public.cesta_stores enable row level security;
+drop policy if exists "Cesta: Läden des Haushalts" on public.cesta_stores;
+create policy "Cesta: Läden des Haushalts" on public.cesta_stores for all to authenticated
+  using (public.cesta_is_member(household_id)) with check (public.cesta_is_member(household_id));
+revoke all on public.cesta_stores from anon;
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'cesta_stores') then
+    alter publication supabase_realtime add table public.cesta_stores;
+  end if;
+end $$;

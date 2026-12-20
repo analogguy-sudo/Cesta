@@ -381,3 +381,10 @@ dialog { max-height: calc(100dvh - 24px); }
 #plan-search { margin-bottom: 8px; }
 #plan-pick { max-height: 42dvh; overflow: auto; }
 .pick-list .row.tap { width: 100%; text-align: left; background: none; }
+
+/* Läden */
+.store-chips { margin: 4px 0 4px; }
+#shop-view .store-chips { padding: 8px 0 0; }
+.order-list .row { min-height: 48px; padding: 6px 8px 6px 12px; }
+.order-n { width: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.order-list .icon-btn:disabled { opacity: .25; }
