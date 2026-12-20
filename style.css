@@ -351,3 +351,12 @@ dialog { max-height: calc(100dvh - 24px); }
 }
 
 .awake-warn { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; background: rgba(230, 160, 40, .15); color: var(--text); font-size: 14px; line-height: 1.4; }
+
+/* Favoriten und Notizen */
+.recipe-top { align-items: center; gap: 16px; }
+.recipe-top .spacer { flex: 1; }
+.fav-btn { font-size: 24px !important; line-height: 1; color: var(--muted); }
+.fav-btn.on { color: #e5484d; }
+.fav-mark { color: #e5484d; }
+.notes-card { padding: 12px 16px; white-space: pre-wrap; line-height: 1.5; }
+.recipe-hero .meta.muted { font-size: 13px; margin-top: 2px; }

@@ -55,6 +55,10 @@ const T = {
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
     missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
     course: 'Gang', allCourses: 'Alle', noCourse: 'Ohne Zuordnung',
+    notes: 'Notizen', notesHint: 'z. B. „nächstes Mal weniger Salz“ – erscheint auch im Kochmodus.', favorites: 'Favoriten',
+    favOn: 'Zu Favoriten', favOff: 'Aus Favoriten entfernen', cookedInfo: (n, when) => `${n}× gekocht · zuletzt ${when}`, neverCooked: 'Noch nie gekocht',
+    cookable: 'Was kann ich kochen?', cookableHint: 'Abgeglichen mit eurem Vorrat. Wasser zählt immer als da.', canCookAll: 'Alles da', canCookFew: 'Fehlt nur wenig', canCookMore: 'Fehlt mehr',
+    lacks: x => `fehlt: ${x}`, noCookable: 'Keine Rezepte mit verknüpften Zutaten.',
     courses: { starter: 'Vorspeise', tapas: 'Tapa', main: 'Hauptspeise', grill: 'Grill', dessert: 'Dessert', baking: 'Kuchen & Gebäck', snack: 'Snack', sauce: 'Sauce' },
     coursesPl: { starter: 'Vorspeisen', tapas: 'Tapas', main: 'Hauptspeisen', grill: 'Grill', dessert: 'Desserts', baking: 'Kuchen & Gebäck', snack: 'Snacks', sauce: 'Saucen' },
     noRecipesHere: 'Hier gibt es noch keine Rezepte.',
@@ -119,6 +123,10 @@ const T = {
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
     missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
     course: 'Tipo de plato', allCourses: 'Todas', noCourse: 'Sin tipo',
+    notes: 'Notas', notesHint: 'p. ej. «la próxima vez menos sal»; también aparece en el modo cocina.', favorites: 'Favoritas',
+    favOn: 'Añadir a favoritas', favOff: 'Quitar de favoritas', cookedInfo: (n, when) => `Cocinada ${n} ${n === 1 ? 'vez' : 'veces'} · última ${when}`, neverCooked: 'Aún no cocinada',
+    cookable: '¿Qué puedo cocinar?', cookableHint: 'Comparado con vuestra despensa. El agua siempre cuenta como disponible.', canCookAll: 'Está todo', canCookFew: 'Falta poco', canCookMore: 'Falta más',
+    lacks: x => `falta: ${x}`, noCookable: 'No hay recetas con ingredientes.',
     courses: { starter: 'Entrante', tapas: 'Tapa', main: 'Plato principal', grill: 'Barbacoa', dessert: 'Postre', baking: 'Repostería', snack: 'Snack', sauce: 'Salsa' },
     coursesPl: { starter: 'Entrantes', tapas: 'Tapas', main: 'Platos principales', grill: 'Barbacoa', dessert: 'Postres', baking: 'Repostería', snack: 'Snacks', sauce: 'Salsas' },
     noRecipesHere: 'Aquí aún no hay recetas.',
@@ -708,26 +716,39 @@ function viewRecipes() {
   const q = norm($('#search').value);
   const all = [...state.recipes.values()];
   const found = all.filter(r => !q || norm(r.de).includes(q) || norm(r.es).includes(q)).sort(byName);
+  const cookMode = state.course === 'cookable', favMode = state.course === 'fav';
   const course = COURSES.includes(state.course) ? state.course : '';
-  const items = course ? found.filter(r => r.course === course) : found;
+  const items = favMode ? found.filter(r => r.favorite) : course ? found.filter(r => r.course === course) : found;
   if (!all.length) return `<div class="empty"><div class="big">📖</div><p><b>${esc(t('emptyRecipes'))}</b><br>${esc(t('emptyRecipesHint'))}</p>
     <div class="actions"><button class="btn primary" data-action="recipe-new">${esc(t('addRecipe'))}</button>
     <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button>
     <button class="btn" data-action="recipe-sample">${esc(t('sampleRecipe'))}</button></div></div>`;
   const count = c => found.filter(r => (c === '' ? true : r.course === c)).length;
-  const chips = `<div class="chips">${['', ...COURSES].map(c => `<button class="chip-btn${c === course ? ' on' : ''}" data-action="course-filter" data-v="${c}">
+  const chips = `<div class="chips"><button class="chip-btn${cookMode ? ' on' : ''}" data-action="course-filter" data-v="cookable">🧑‍🍳 ${esc(t('cookable'))}</button>${found.some(r => r.favorite) ? `<button class="chip-btn${favMode ? ' on' : ''}" data-action="course-filter" data-v="fav">♥ ${esc(t('favorites'))} <small>${found.filter(r => r.favorite).length}</small></button>` : ''}${['', ...COURSES].map(c => `<button class="chip-btn${c === course && !cookMode && !favMode ? ' on' : ''}" data-action="course-filter" data-v="${c}">
       ${c ? COURSE_ICONS[c] + ' ' : ''}${esc(c ? t('coursesPl')[c] : t('allCourses'))} <small>${count(c)}</small></button>`).join('')}</div>`;
   const card = r => {
       const ings = r.ingredients || [];
       const missing = ings.filter(i => !['stock', 'list'].includes(ingStatus(i))).length;
       const meta = [r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', `${r.servings} ${t('servings')}`, `${ings.length} ${t('ingredients')}`].filter(Boolean).join(' · ');
       return `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
-        <span class="name">${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? t('missingN', missing) : t('allThere'))}</small>` : ''}</span></button>`;
+        <span class="name">${r.favorite ? '<span class="fav-mark">♥</span> ' : ''}${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? t('missingN', missing) : t('allThere'))}</small>` : ''}</span></button>`;
   };
   const grid = list => `<div class="recipe-grid">${list.map(card).join('')}</div>`;
+  // „Was kann ich kochen?“: nach fehlenden Zutaten sortiert; was auf der Liste steht, ist noch nicht gekauft.
+  if (cookMode) {
+    const lacking = r => (r.ingredients || []).filter(i => ingStatus(i) !== 'stock' && !/^(wasser|agua)$/i.test(norm(ingName(i))));
+    const rated = found.filter(r => r.ingredients?.length).map(r => ({ r, miss: lacking(r) })).sort((a, b) => a.miss.length - b.miss.length || byName(a.r, b.r));
+    const cookCard = ({ r, miss }) => `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
+        <span class="name">${esc(label(r))}<small>${esc([r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', COURSE_ICONS[r.course] ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : ''].filter(Boolean).join(' · '))}</small>
+        <small class="${miss.length ? 'warn-text' : 'ok-text'}">${esc(miss.length ? t('lacks', miss.slice(0, 4).map(i => ingName(i)).join(', ') + (miss.length > 4 ? ' …' : '')) : '✓ ' + t('canCookAll'))}</small></span></button>`;
+    const groups = [[t('canCookAll'), rated.filter(x => !x.miss.length)], [t('canCookFew'), rated.filter(x => x.miss.length >= 1 && x.miss.length <= 2)], [t('canCookMore'), rated.filter(x => x.miss.length > 2)]];
+    return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button>
+      <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button></div>${chips}<p class="muted empty-note">${esc(t('cookableHint'))}</p>
+      ${rated.length ? groups.filter(([, l]) => l.length).map(([h, l]) => `<div class="group"><h2>${esc(h)}</h2><div class="recipe-grid">${l.map(cookCard).join('')}</div></div>`).join('') : `<p class="muted empty-note">${esc(t('noCookable'))}</p>`}`;
+  }
   // Bei „Alle“ nach Gängen gegliedert, Rezepte ohne Gang zum Schluss.
   const body = !items.length ? `<p class="muted empty-note">${esc(t('noRecipesHere'))}</p>`
-    : course ? grid(items)
+    : course || favMode ? grid(items)
     : [...COURSES, ''].map(c => [c, items.filter(r => (r.course || '') === c)]).filter(([, l]) => l.length)
         .map(([c, l]) => `<div class="group"><h2>${esc(c ? COURSE_ICONS[c] + ' ' + t('coursesPl')[c] : t('noCourse'))}</h2>${grid(l)}</div>`).join('');
   return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button>
@@ -743,10 +764,12 @@ function viewRecipe(r) {
   const other = state.lang === 'de' ? r.es : r.de;
   const badge = { stock: ['ok-text', '✓ ' + t('statusStock')], list: ['', '🧺 ' + t('statusList')], missing: ['warn-text', t('statusMissing')], new: ['warn-text', t('statusMissing')] };
   return `<div class="recipe-top"><button class="link-btn" data-action="recipe-back">‹ ${esc(t('back'))}</button>
+      <span class="spacer"></span><button class="link-btn fav-btn${r.favorite ? ' on' : ''}" data-action="recipe-fav" data-id="${r.id}" aria-pressed="${!!r.favorite}" aria-label="${esc(t(r.favorite ? 'favOff' : 'favOn'))}">${r.favorite ? '♥' : '♡'}</button>
       <button class="link-btn" data-action="recipe-edit" data-id="${r.id}">✎ ${esc(t('editRecipe'))}</button></div>
     <div class="recipe-hero"><div class="big">${esc(r.emoji)}</div><h2>${esc(label(r))}</h2>
       ${other && other !== label(r) ? `<small>${esc(other)}</small>` : ''}
-      ${r.course || r.minutes ? `<div class="meta">${[r.course ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : '', r.minutes ? '⏱ ' + t('minShort', r.minutes) : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div>
+      ${r.course || r.minutes ? `<div class="meta">${[r.course ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : '', r.minutes ? '⏱ ' + t('minShort', r.minutes) : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
+      <div class="meta muted">${esc(cookedList(r).length ? t('cookedInfo', cookedList(r).length, ago(cookedList(r).at(-1))) : t('neverCooked'))}</div></div>
     <button class="btn primary start" data-action="cook-start" data-id="${r.id}">${esc(t('startCooking'))}</button>
     <div class="recipe-cols">
     <div class="group"><h2>${esc(t('ingredients'))}</h2><div class="card">
@@ -758,12 +781,23 @@ function viewRecipe(r) {
     </div>
     ${ings.length ? `<div class="actions"><button class="btn${missing ? '' : ' quiet'}" data-action="recipe-tolist" data-id="${r.id}">${esc(missing ? t('missingToList', missing) : t('allThere'))}</button></div>` : ''}</div>
     <div class="group"><h2>${esc(t('steps'))}</h2>
-      ${steps.length ? `<ol class="card steps">${steps.map(s => `<li>${stepHtml(s)}</li>`).join('')}</ol>` : `<p class="muted">${esc(t('noSteps'))}</p>`}</div>
+      ${steps.length ? `<ol class="card steps">${steps.map(s => `<li>${stepHtml(s)}</li>`).join('')}</ol>` : `<p class="muted">${esc(t('noSteps'))}</p>`}
+      ${r.notes ? `<h2>${esc(t('notes'))}</h2><div class="card notes-card">${esc(r.notes)}</div>` : ''}</div>
     </div>`;
 }
 
 const newRecipe = () => ({ id: uid(), household_id: state.household, de: '', es: '', emoji: '🍲', course: COURSES.includes(state.course) ? state.course : '',
-  servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '' });
+  servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '', favorite: false, notes: '', cooked: [] });
+// „heute“, „gestern“, „vor 3 Wochen“ …
+function ago(iso) {
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
+  const rtf = new Intl.RelativeTimeFormat(state.lang, { numeric: 'auto' });
+  if (days < 7) return rtf.format(-days, 'day');
+  if (days < 60) return rtf.format(-Math.round(days / 7), 'week');
+  if (days < 730) return rtf.format(-Math.round(days / 30), 'month');
+  return rtf.format(-Math.round(days / 365), 'year');
+}
+const cookedList = r => Array.isArray(r.cooked) ? r.cooked : [];
 
 function openRecipe(r, isNew = false) {
   const ingRow = ing => `<div class="ing-row">
@@ -793,6 +827,7 @@ function openRecipe(r, isNew = false) {
     <label>${esc(t('stepsDe'))}<textarea name="steps_de" rows="6">${esc(r.steps_de)}</textarea></label>
     <label>${esc(t('stepsEs'))}<textarea name="steps_es" rows="6">${esc(r.steps_es)}</textarea></label>
     <p class="muted hint">${esc(t('stepsHint'))}</p>
+    <label>${esc(t('notes'))}<textarea name="notes" rows="3" placeholder="${esc(t('notesHint'))}">${esc(r.notes || '')}</textarea></label>
     <div class="sheet-actions">${isNew ? '' : `<button type="button" class="btn danger" data-sheet="delete">${esc(t('delete'))}</button>`}
       <span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button>
       <button type="submit" class="btn primary">${esc(t('save'))}</button></div>`;
@@ -811,7 +846,7 @@ function openRecipe(r, isNew = false) {
     const de = f.de.value.trim();
     const next = { ...r, emoji: f.emoji.value.trim() || '🍲', de, es: f.es.value.trim() || de, course: f.course.value,
       servings: Math.max(1, parseInt(f.servings.value, 10) || 1), minutes: Math.max(0, parseInt(f.minutes.value, 10) || 0),
-      ingredients, steps_de: f.steps_de.value.trim(), steps_es: f.steps_es.value.trim() };
+      ingredients, steps_de: f.steps_de.value.trim(), steps_es: f.steps_es.value.trim(), notes: f.notes.value.trim() };
     sheet.close();
     if (isNew) state.recipe = next.id;
     delete state.portions[r.id];
@@ -1278,6 +1313,8 @@ function cookGo(d) {
   const last = recipeSteps(r).length + 1;
   if (c.page + d > last) return closeCook();
   c.page = Math.max(0, Math.min(last, c.page + d));
+  // Fertig-Seite erreicht: einmal als gekocht zählen (für „zuletzt gekocht“).
+  if (c.page === last && !c.counted) { c.counted = true; persist('recipes', { ...r, cooked: [...cookedList(r), new Date().toISOString()].slice(-100) }); }
   saveCook(); render();
   $('#cook-view').scrollTop = 0;
 }
@@ -1299,7 +1336,8 @@ function renderCook() {
   if (c.page === 0) {
     html = `<div class="cook-prep"><h2>${esc(t('prepare'))}</h2><p class="muted">${esc(t('prepareHint'))}</p>
       <div class="card"><div class="row portions"><span class="name">${esc(t('servingsFor'))}</span>${stepper('cook', c.servings, 'cook-servings')}<span class="unit">${esc(t('servings'))}</span></div>
-      ${ings.map((ing, i) => ingRow(ing, i)).join('')}</div></div>`;
+      ${ings.map((ing, i) => ingRow(ing, i)).join('')}</div>
+      ${r.notes ? `<h2>${esc(t('notes'))}</h2><div class="card notes-card">${esc(r.notes)}</div>` : ''}</div>`;
   } else if (c.page <= n) {
     const text = steps[c.page - 1];
     const used = ings.map((ing, i) => [ing, i]).filter(([ing]) => mentioned(ing, text));
@@ -1679,8 +1717,8 @@ function exportBackup() {
     shopping: all.filter(p => p.on_list).map(p => ({ id: p.id, qty: p.list_qty, done: p.done })),
     inventory: all.filter(tracked).map(p => ({ id: p.id, qty: p.stock_qty, unit: p.unit, threshold: p.threshold })),
     categories: cats.map((c, i) => ({ id: i, de: c.de, es: c.es })),
-    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es }) =>
-      ({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es })),
+    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es, favorite, notes, cooked }) =>
+      ({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es, favorite, notes, cooked })),
     preferences: { language: state.lang, theme: state.theme === 'system' ? 'auto' : state.theme }
   };
   const a = document.createElement('a');
@@ -1713,7 +1751,7 @@ async function importBackup(file) {
   // Rezepte nur ersetzen, wenn die Sicherung welche enthält; Zutaten auf die neuen Produkte umstellen.
   const recipes = Array.isArray(d.recipes) ? d.recipes.map(r => ({ ...newRecipe(), de: r.de || r.es || '?', es: r.es || r.de || '',
     emoji: r.emoji || '🍲', course: COURSES.includes(r.course) ? r.course : '', servings: Math.max(1, +r.servings || 1), minutes: Math.max(0, +r.minutes || 0),
-    steps_de: r.steps_de || '', steps_es: r.steps_es || '',
+    steps_de: r.steps_de || '', steps_es: r.steps_es || '', favorite: !!r.favorite, notes: r.notes || '', cooked: Array.isArray(r.cooked) ? r.cooked : [],
     ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map(i => ({ ...i, product_id: prodIds.get(i.product_id) || null })) })) : null;
   try {
     await db.clear(h);
@@ -1787,6 +1825,7 @@ document.addEventListener('click', async e => {
     case 'recipe-import': openImport(); break;
     case 'course-filter': state.course = b.dataset.v; store.set('course', state.course || null); render(); break;
     case 'recipe-edit': if (r) openRecipe(r); break;
+    case 'recipe-fav': if (r) persist('recipes', { ...r, favorite: !r.favorite }); break;
     case 'recipe-tolist': if (r) openToList(r); break;
     case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;
     case 'cook-start': if (r) startCooking(r); break;

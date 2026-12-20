@@ -183,3 +183,8 @@ alter table public.cesta_recipes add column if not exists course text not null d
 alter table public.cesta_recipes drop constraint if exists cesta_recipes_course_check;
 alter table public.cesta_recipes add constraint cesta_recipes_course_check
   check (course in ('', 'starter', 'tapas', 'main', 'grill', 'dessert', 'baking', 'snack', 'sauce'));
+
+-- Favoriten, Notizen und Kochverlauf (Zeitpunkte, an denen der Kochmodus bis zum Ende lief)
+alter table public.cesta_recipes add column if not exists favorite boolean not null default false;
+alter table public.cesta_recipes add column if not exists notes text not null default '';
+alter table public.cesta_recipes add column if not exists cooked jsonb not null default '[]'::jsonb;
