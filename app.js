@@ -59,6 +59,7 @@ const T = {
     storesIntro: 'Pro Laden die Kategorien in die Reihenfolge bringen, in der ihr durch den Laden geht. Auf der Liste und beim Einkaufen oben den Laden wählen.',
     newStore: 'Neuer Laden', storeName: 'Name', storeNamePh: 'z. B. Mercadona', storeOrder: 'Reihenfolge im Laden',
     storeOrderHint: 'Mit ↑ und ↓ sortieren – was ihr zuerst seht, nach oben.', confirmDeleteStore: x => `Laden „${x}“ löschen?`, standardOrder: 'Standard',
+    photoPick: 'Foto', photoRemove: 'Foto entfernen', photoUploading: 'Foto wird hochgeladen …', photoError: 'Das Foto konnte nicht geladen werden.',
     weekPlan: 'Wochenplan', thisWeek: 'Diese Woche', nextWeek: 'Nächste Woche', lastWeek: 'Letzte Woche', today: 'Heute', add: 'Hinzufügen',
     servingsN: n => `${n} Portionen`, planIt: 'Einplanen', planWhen: x => `„${x}“ einplanen`, planAdded: x => `Eingeplant: ${x}`,
     planText: 'Oder ohne Rezept', planTextPh: 'z. B. Reste, Essen gehen', planToList: n => `Fehlendes für die Woche auf die Liste (${n})`,
@@ -136,6 +137,7 @@ const T = {
     storesIntro: 'Para cada tienda, pon las categorías en el orden en que recorréis la tienda. En la lista y al comprar, elige la tienda arriba.',
     newStore: 'Nueva tienda', storeName: 'Nombre', storeNamePh: 'p. ej. Mercadona', storeOrder: 'Orden en la tienda',
     storeOrderHint: 'Ordena con ↑ y ↓: lo primero que veis, arriba.', confirmDeleteStore: x => `¿Eliminar la tienda «${x}»?`, standardOrder: 'Estándar',
+    photoPick: 'Foto', photoRemove: 'Quitar foto', photoUploading: 'Subiendo foto …', photoError: 'No se pudo cargar la foto.',
     weekPlan: 'Menú semanal', thisWeek: 'Esta semana', nextWeek: 'La semana que viene', lastWeek: 'La semana pasada', today: 'Hoy', add: 'Añadir',
     servingsN: n => `${n} raciones`, planIt: 'Planificar', planWhen: x => `Planificar «${x}»`, planAdded: x => `Planificado: ${x}`,
     planText: 'O sin receta', planTextPh: 'p. ej. sobras, comer fuera', planToList: n => `Lo que falta para la semana a la lista (${n})`,
@@ -227,6 +229,17 @@ function supabaseBackend() {
       must(await sb.from('cesta_products').delete().eq('household_id', h));
       must(await sb.from('cesta_categories').delete().eq('household_id', h));
     },
+    // Fotos: Pfad im privaten Speicher; angezeigt über zeitlich begrenzte Links.
+    async savePhoto(blob, h) {
+      const path = `${h}/${crypto.randomUUID()}.jpg`;
+      must(await sb.storage.from('cesta-photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+      return path;
+    },
+    async photoUrls(paths) {
+      const data = must(await sb.storage.from('cesta-photos').createSignedUrls(paths, 7 * 24 * 3600));
+      return Object.fromEntries(data.filter(x => x.signedUrl).map(x => [x.path, x.signedUrl]));
+    },
+    async removePhoto(path) { await sb.storage.from('cesta-photos').remove([path]); },
     async createInvite() { return must(await sb.rpc('cesta_create_invite')); },
     async join(code) { return must(await sb.rpc('cesta_join', { invite_code: code })); },
     async members() { return (must(await sb.rpc('cesta_member_emails')) || []).map(r => r.email); },
@@ -269,6 +282,10 @@ function demoBackend() {
     async remove(table, id) { const d = read(); d[table] = d[table].filter(x => x.id !== id); write(d); },
     async removeMany(table, ids) { const d = read(), drop = new Set(ids); d[table] = d[table].filter(x => !drop.has(x.id)); write(d); },
     async clear() { const d = read(); write({ categories: [], products: [], recipes: d.recipes, plan: d.plan, stores: d.stores }); },
+    // Im Demo-Modus liegt das (kleiner gerechnete) Foto direkt im Rezept.
+    async savePhoto(blob) { return new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); },
+    async photoUrls() { return {}; },
+    async removePhoto() {},
     async createInvite() { return 'DEMO1234'; },
     async join() { throw new Error('Demo'); },
     async members() { return ['demo@cesta']; },
@@ -778,7 +795,7 @@ function viewRecipeList() {
       const ings = r.ingredients || [];
       const missing = ings.filter(i => !['stock', 'list'].includes(ingStatus(i))).length;
       const meta = [r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', `${r.servings} ${t('servings')}`, `${ings.length} ${t('ingredients')}`].filter(Boolean).join(' · ');
-      return `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
+      return `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}">${recipeThumb(r)}
         <span class="name">${r.favorite ? '<span class="fav-mark">♥</span> ' : ''}${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? t('missingN', missing) : t('allThere'))}</small>` : ''}</span></button>`;
   };
   const grid = list => `<div class="recipe-grid">${list.map(card).join('')}</div>`;
@@ -786,7 +803,7 @@ function viewRecipeList() {
   if (cookMode) {
     const lacking = r => (r.ingredients || []).filter(i => ingStatus(i) !== 'stock' && !/^(wasser|agua)$/i.test(norm(ingName(i))));
     const rated = found.filter(r => r.ingredients?.length).map(r => ({ r, miss: lacking(r) })).sort((a, b) => a.miss.length - b.miss.length || byName(a.r, b.r));
-    const cookCard = ({ r, miss }) => `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
+    const cookCard = ({ r, miss }) => `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}">${recipeThumb(r)}
         <span class="name">${esc(label(r))}<small>${esc([r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', COURSE_ICONS[r.course] ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : ''].filter(Boolean).join(' · '))}</small>
         <small class="${miss.length ? 'warn-text' : 'ok-text'}">${esc(miss.length ? t('lacks', miss.slice(0, 4).map(i => ingName(i)).join(', ') + (miss.length > 4 ? ' …' : '')) : '✓ ' + t('canCookAll'))}</small></span></button>`;
     const groups = [[t('canCookAll'), rated.filter(x => !x.miss.length)], [t('canCookFew'), rated.filter(x => x.miss.length >= 1 && x.miss.length <= 2)], [t('canCookMore'), rated.filter(x => x.miss.length > 2)]];
@@ -814,7 +831,7 @@ function viewRecipe(r) {
   return `<div class="recipe-top"><button class="link-btn" data-action="recipe-back">‹ ${esc(t('back'))}</button>
       <span class="spacer"></span><button class="link-btn fav-btn${r.favorite ? ' on' : ''}" data-action="recipe-fav" data-id="${r.id}" aria-pressed="${!!r.favorite}" aria-label="${esc(t(r.favorite ? 'favOff' : 'favOn'))}">${r.favorite ? '♥' : '♡'}</button>
       <button class="link-btn" data-action="recipe-edit" data-id="${r.id}">✎ ${esc(t('editRecipe'))}</button></div>
-    <div class="recipe-hero"><div class="big">${esc(r.emoji)}</div><h2>${esc(label(r))}</h2>
+    <div class="recipe-hero">${photoSrc(r.photo) ? `<img class="recipe-photo" src="${esc(photoSrc(r.photo))}" alt="">` : `<div class="big">${esc(r.emoji)}</div>`}<h2>${esc(label(r))}</h2>
       ${other && other !== label(r) ? `<small>${esc(other)}</small>` : ''}
       ${r.course || r.minutes ? `<div class="meta">${[r.course ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : '', r.minutes ? '⏱ ' + t('minShort', r.minutes) : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}
       <div class="meta muted">${esc(cookedList(r).length ? t('cookedInfo', cookedList(r).length, ago(cookedList(r).at(-1))) : t('neverCooked'))}</div></div>
@@ -989,7 +1006,39 @@ function openPlanAdd(key, recipe) {
 }
 
 const newRecipe = () => ({ id: uid(), household_id: state.household, de: '', es: '', emoji: '🍲', course: COURSES.includes(state.course) ? state.course : '',
-  servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '', favorite: false, notes: '', cooked: [] });
+  servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '', favorite: false, notes: '', cooked: [], photo: '' });
+// ---------- Fotos ----------
+
+const photoCache = new Map(), photoWanted = new Set();
+let photoTimer = null;
+const isStoragePhoto = v => !!v && !/^(https?:|data:)/.test(v);
+// Adresse zum Anzeigen; Speicherpfade werden gesammelt nachgeladen und danach neu gezeichnet.
+function photoSrc(v) {
+  if (!v) return '';
+  if (!isStoragePhoto(v)) return v;
+  if (photoCache.has(v)) return photoCache.get(v);
+  photoWanted.add(v);
+  clearTimeout(photoTimer);
+  photoTimer = setTimeout(async () => {
+    const paths = [...photoWanted]; photoWanted.clear();
+    try { const urls = await db.photoUrls(paths); for (const p of paths) photoCache.set(p, urls[p] || ''); render(); } catch (e) { console.warn(e); }
+  }, 30);
+  return '';
+}
+// Foto verkleinern (längste Seite max), als JPEG. Die Ausrichtung aus der Kamera wird vom Browser übernommen.
+async function shrinkPhoto(file, max = DEMO ? 800 : 1400, quality = DEMO ? .72 : .82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error(t('photoError'))); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error(t('photoError'))), 'image/jpeg', quality));
+  } finally { URL.revokeObjectURL(url); }
+}
+const recipeThumb = r => { const src = photoSrc(r.photo); return src ? `<img class="recipe-thumb" src="${esc(src)}" alt="" loading="lazy">` : `<span class="recipe-emoji">${esc(r.emoji)}</span>`; };
+
 // „heute“, „gestern“, „vor 3 Wochen“ …
 function ago(iso) {
   const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 864e5);
@@ -1015,6 +1064,10 @@ function openRecipe(r, isNew = false) {
       <label>${esc(t('nameDe'))}<input name="de" value="${esc(r.de)}" required></label>
     </div>
     <div class="emoji-picks">${RECIPE_ICONS.map(e => `<button type="button" data-remoji="${e}" class="${e === r.emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
+    <div class="photo-edit"><div id="photo-preview"></div>
+      <div class="photo-btns"><label class="btn">📷 ${esc(t('photoPick'))}<input type="file" id="photo-input" accept="image/*" hidden></label>
+        <button type="button" class="btn quiet" data-sheet="photo-del" id="photo-del">${esc(t('photoRemove'))}</button></div>
+      <p class="muted hint" id="photo-status"></p></div>
     <label>${esc(t('nameEs'))}<input name="es" value="${esc(r.es)}"></label>
     <label>${esc(t('course'))}<select name="course">${['', ...COURSES].map(c => `<option value="${c}"${c === (r.course || '') ? ' selected' : ''}>${esc(c ? COURSE_ICONS[c] + ' ' + t('courses')[c] : t('noCourse'))}</option>`).join('')}</select></label>
     <div class="two">
@@ -1034,8 +1087,37 @@ function openRecipe(r, isNew = false) {
       <span class="spacer"></span><button type="button" class="btn" data-sheet="cancel">${esc(t('cancel'))}</button>
       <button type="submit" class="btn primary">${esc(t('save'))}</button></div>`;
   const f = sheetForm.elements;
+  // Foto: wird sofort hochgeladen; beim Abbrechen wird ein neues wieder entfernt, beim Speichern ein ersetztes.
+  let photo = r.photo || '', uploading = false;
+  const uploaded = [];
+  const drawPhoto = () => {
+    const src = photoSrc(photo);
+    $('#photo-preview').innerHTML = src ? `<img src="${esc(src)}" alt="">` : '';
+    $('#photo-del').hidden = !photo;
+  };
+  drawPhoto();
+  $('#photo-input').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    uploading = true; $('#photo-status').textContent = t('photoUploading');
+    try {
+      const blob = await shrinkPhoto(file);
+      const v = await db.savePhoto(blob, state.household);
+      if (isStoragePhoto(v)) { photoCache.set(v, URL.createObjectURL(blob)); uploaded.push(v); }
+      photo = v; $('#photo-status').textContent = '';
+    } catch (err) { console.error(err); $('#photo-status').textContent = t('photoError'); }
+    uploading = false; drawPhoto();
+  };
+  const cleanup = keep => { for (const v of uploaded) if (v !== keep) db.removePhoto(v).catch(() => {}); };
+  sheet.addEventListener('close', () => { if (!saved) cleanup(null); }, { once: true });
+  let saved = false;
   sheetForm.onsubmit = e => {
     e.preventDefault();
+    if (uploading) return toast(t('photoUploading'));
+    saved = true;
+    cleanup(photo);
+    if (r.photo && r.photo !== photo && isStoragePhoto(r.photo)) db.removePhoto(r.photo).catch(() => {});
     const ingredients = [...sheetForm.querySelectorAll('.ing-row')].map(row => {
       const val = k => row.querySelector(`[data-f=${k}]`).value;
       const raw = val('name').trim();
@@ -1048,7 +1130,7 @@ function openRecipe(r, isNew = false) {
     const de = f.de.value.trim();
     const next = { ...r, emoji: f.emoji.value.trim() || '🍲', de, es: f.es.value.trim() || de, course: f.course.value,
       servings: Math.max(1, parseInt(f.servings.value, 10) || 1), minutes: Math.max(0, parseInt(f.minutes.value, 10) || 0),
-      ingredients, steps_de: f.steps_de.value.trim(), steps_es: f.steps_es.value.trim(), notes: f.notes.value.trim() };
+      ingredients, steps_de: f.steps_de.value.trim(), steps_es: f.steps_es.value.trim(), notes: f.notes.value.trim(), photo };
     sheet.close();
     if (isNew) state.recipe = next.id;
     delete state.portions[r.id];
@@ -1060,9 +1142,13 @@ function openRecipe(r, isNew = false) {
     if (em) { f.emoji.value = em.dataset.remoji; sheetForm.querySelectorAll('[data-remoji]').forEach(b => b.classList.toggle('on', b === em)); return; }
     const a = e.target.closest('[data-sheet]')?.dataset.sheet;
     if (a === 'cancel') sheet.close();
+    if (a === 'photo-del') { photo = ''; drawPhoto(); }
     if (a === 'add-ing') { $('#ing-rows').insertAdjacentHTML('beforeend', ingRow({})); [...sheetForm.querySelectorAll('[data-f=name]')].pop().focus(); }
     if (a === 'del-ing') { const row = e.target.closest('.ing-row'); sheetForm.querySelectorAll('.ing-row').length > 1 ? row.remove() : row.querySelectorAll('input').forEach(i => { i.value = ''; }); }
-    if (a === 'delete' && confirm(t('confirmDeleteRecipe', label(r)))) { sheet.close(); state.recipe = null; erase('recipes', r.id); }
+    if (a === 'delete' && confirm(t('confirmDeleteRecipe', label(r)))) {
+      sheet.close(); state.recipe = null; erase('recipes', r.id);
+      if (isStoragePhoto(r.photo)) db.removePhoto(r.photo).catch(() => {});
+    }
   };
   sheet.showModal();
   if (isNew) setTimeout(() => f.de.focus(), 50);
@@ -1264,16 +1350,16 @@ function guessCourse(...texts) {
 }
 const cleanStep = s => String(s).replace(/\*\*/g, '').replace(/^\s*(?:\d+\s?[.)]|schritt\s*\d+:?|paso\s*\d+:?)\s*/i, '').replace(/^([^:.]{3,40}):(?=\S)/, '$1: ').replace(/\.{2,}$/, '.').trim();
 
-function draftFrom({ name = '', servings = 0, minutes = 0, ingredients = [], steps = [], course = '' }) {
+function draftFrom({ name = '', servings = 0, minutes = 0, ingredients = [], steps = [], course = '', image = '' }) {
   const title = String(name).trim();
   const text = steps.map(cleanStep).filter(Boolean).join('\n');
   return { ...newRecipe(), de: title, es: title, emoji: recipeIcon(title), course: course || guessCourse(title) || (COURSES.includes(state.course) ? state.course : ''),
     servings: servings || 2, minutes: minutes || 0,
     ingredients: ingredients.map(parseIngredientLine).filter(Boolean),
-    steps_de: state.lang === 'es' ? '' : text, steps_es: state.lang === 'es' ? text : '' };
+    steps_de: state.lang === 'es' ? '' : text, steps_es: state.lang === 'es' ? text : '', photo: /^https:\/\//.test(image) ? image : '' };
 }
 const fromSchema = r => draftFrom({ name: r.name, servings: parseInt(r.yield, 10) || 0, course: guessCourse(r.category, r.name, r.keywords),
-  minutes: isoMinutes(r.totalTime) || isoMinutes(r.prepTime), ingredients: r.ingredients || [], steps: r.steps || [] });
+  minutes: isoMinutes(r.totalTime) || isoMinutes(r.prepTime), ingredients: r.ingredients || [], steps: r.steps || [], image: r.image || '' });
 
 // Freier Text: mit Überschriften „Zutaten/Zubereitung“ (de/es), sonst nach Form der Zeilen.
 function fromText(raw) {
@@ -1358,7 +1444,8 @@ function schemaSteps(x) {
 }
 const normSchema = r => ({ name: htmlText(r.name), category: [].concat(r.recipeCategory || [], r.recipeCourse || []).map(htmlText).join(', '),
   keywords: htmlText([].concat(r.keywords || []).join(', ')), yield: htmlText([].concat(r.recipeYield || [])[0]), totalTime: r.totalTime || r.cookTime || '', prepTime: r.prepTime || '',
-  ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(htmlText).filter(Boolean), steps: schemaSteps(r.recipeInstructions) });
+  ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(htmlText).filter(Boolean), steps: schemaSteps(r.recipeInstructions),
+  image: (x => typeof x === 'string' ? x : x?.url || '')([].concat(r.image || [])[0]) });
 
 const loaded = {};
 const loadScript = src => loaded[src] || (loaded[src] = new Promise((ok, fail) => {
@@ -1986,8 +2073,8 @@ function exportBackup() {
     shopping: all.filter(p => p.on_list).map(p => ({ id: p.id, qty: p.list_qty, done: p.done })),
     inventory: all.filter(tracked).map(p => ({ id: p.id, qty: p.stock_qty, unit: p.unit, threshold: p.threshold })),
     categories: cats.map((c, i) => ({ id: i, de: c.de, es: c.es })),
-    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es, favorite, notes, cooked }) =>
-      ({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es, favorite, notes, cooked })),
+    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es, favorite, notes, cooked, photo }) =>
+      ({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es, favorite, notes, cooked, photo })),
     preferences: { language: state.lang, theme: state.theme === 'system' ? 'auto' : state.theme }
   };
   const a = document.createElement('a');
@@ -2020,7 +2107,7 @@ async function importBackup(file) {
   // Rezepte nur ersetzen, wenn die Sicherung welche enthält; Zutaten auf die neuen Produkte umstellen.
   const recipes = Array.isArray(d.recipes) ? d.recipes.map(r => ({ ...newRecipe(), de: r.de || r.es || '?', es: r.es || r.de || '',
     emoji: r.emoji || '🍲', course: COURSES.includes(r.course) ? r.course : '', servings: Math.max(1, +r.servings || 1), minutes: Math.max(0, +r.minutes || 0),
-    steps_de: r.steps_de || '', steps_es: r.steps_es || '', favorite: !!r.favorite, notes: r.notes || '', cooked: Array.isArray(r.cooked) ? r.cooked : [],
+    steps_de: r.steps_de || '', steps_es: r.steps_es || '', favorite: !!r.favorite, notes: r.notes || '', cooked: Array.isArray(r.cooked) ? r.cooked : [], photo: typeof r.photo === 'string' ? r.photo : '',
     ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map(i => ({ ...i, product_id: prodIds.get(i.product_id) || null })) })) : null;
   try {
     await db.clear(h);

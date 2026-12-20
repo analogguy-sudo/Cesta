@@ -238,3 +238,16 @@ begin
     alter publication supabase_realtime add table public.cesta_stores;
   end if;
 end $$;
+
+-- Rezeptfotos: privater Speicher, Pfad „<household_id>/<datei>.jpg“; nur Mitglieder des Haushalts.
+-- cesta_recipes.photo enthält den Pfad im Speicher oder eine externe Bild-Adresse (Import).
+alter table public.cesta_recipes add column if not exists photo text not null default '';
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cesta-photos', 'cesta-photos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+drop policy if exists "Cesta: Fotos des Haushalts" on storage.objects;
+create policy "Cesta: Fotos des Haushalts" on storage.objects for all to authenticated
+  using (bucket_id = 'cesta-photos' and public.cesta_is_member(
+    case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$' then ((storage.foldername(name))[1])::uuid end))
+  with check (bucket_id = 'cesta-photos' and public.cesta_is_member(
+    case when (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$' then ((storage.foldername(name))[1])::uuid end));

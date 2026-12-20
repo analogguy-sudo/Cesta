@@ -388,3 +388,13 @@ dialog { max-height: calc(100dvh - 24px); }
 .order-list .row { min-height: 48px; padding: 6px 8px 6px 12px; }
 .order-n { width: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .order-list .icon-btn:disabled { opacity: .25; }
+
+/* Rezeptfotos */
+.recipe-card .recipe-thumb { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; flex: none; background: var(--line); }
+.recipe-hero .recipe-photo { display: block; width: 100%; max-height: 320px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); margin: 0 auto 4px; background: var(--line); }
+@media (min-width: 700px) { .recipe-hero .recipe-photo { aspect-ratio: 16 / 9; max-height: 380px; } }
+.photo-edit { display: grid; gap: 8px; }
+#photo-preview img { display: block; width: 100%; max-height: 200px; object-fit: cover; border-radius: 12px; }
+.photo-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.photo-btns label.btn { cursor: pointer; }
+#photo-status:empty { display: none; }
