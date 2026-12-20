@@ -321,3 +321,31 @@ dialog { max-height: calc(100dvh - 24px); }
 .chip-btn.on small { color: rgba(255, 255, 255, .8); }
 .group .recipe-grid { margin-top: 0; }
 .empty-note { text-align: center; margin: 32px 0; }
+
+/* Kochmodus auf dem iPad: größer, für Abstand zur Arbeitsfläche und nasse Finger */
+@media (min-width: 700px) {
+  .cook .shop-title b { font-size: 28px; }
+  .cook .shop-title span { font-size: 16px; }
+  .cook .shop-close { width: 52px; height: 52px; font-size: 22px; }
+  .step-num { font-size: 16px; margin-top: 28px; }
+  .step-text { font-size: 36px; line-height: 1.4; }
+  .timer-btns .btn { font-size: 22px; padding: 16px 26px; border-radius: 16px; }
+  .chip { font-size: 19px; padding: 10px 16px; }
+  .timer { padding: 10px 18px; border-radius: 14px; }
+  .timer b { font-size: 28px; }
+  .timer small { font-size: 13px; }
+  .cook-foot .btn { padding: 20px; font-size: 20px; border-radius: 16px; }
+  #cook-view .row { min-height: 64px; font-size: 20px; }
+  .cook-prep h2 { font-size: 28px; }
+}
+/* iPad hoch: Zutaten unter dem Schritt */
+@media (min-width: 700px) and (max-width: 899px) {
+  .cook-page { display: flex; flex-direction: column; }
+  .cook-aside { display: block; order: 2; margin-top: 32px; }
+  .cook-aside h2 { margin: 0 0 6px 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #cook-view .cook-aside .row { min-height: 52px; font-size: 18px; }
+}
+/* iPad quer: Schritt noch größer */
+@media (min-width: 1100px) {
+  .step-text { font-size: 40px; }
+}

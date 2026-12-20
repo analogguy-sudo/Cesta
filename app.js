@@ -1196,7 +1196,7 @@ function setCook(c) {
   state.cook = c;
   store.set('cook', c ? JSON.stringify(c) : null);
   keepAwake(!!c || state.shopping);
-  if (c && c.timers?.length) ensureTick(); else if (!c) stopTick();
+  if (c && c.timers?.length) ensureTick(); else if (!c) { stopTick(); setRinging(false); }
   $('#search').value = ''; $('#suggestions').hidden = true;
   render();
   $('#cook-view').scrollTop = 0; scrollTo(0, 0);
@@ -1268,8 +1268,19 @@ const stopTick = () => { clearInterval(tickHandle); tickHandle = null; };
 const fmtClock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
+// iPhone/iPad: Web Audio ist sonst stumm, wenn der Lautlos-Schalter an ist (oder am iPad „Stumm“ im Kontrollzentrum).
+// Als Medienwiedergabe („playback“, Safari 16.4+) klingelt der Timer trotzdem, mit Medienlautstärke.
+// Nur während ein Timer klingelt, denn „playback“ unterbricht dabei laufende Musik; danach wieder „auto“.
+let ringing = false;
+function setRinging(on) {
+  if (ringing === on) return;
+  ringing = on;
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch (e) {}
+}
+
 function unlockAudio() {
   try {
+    if (audioCtx && audioCtx.state === 'running') return;
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     audioCtx.resume();
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -1279,6 +1290,7 @@ function unlockAudio() {
 function beep() {
   navigator.vibrate?.([300, 150, 300]);
   if (!audioCtx) return;
+  setRinging(true);
   try {
     audioCtx.resume();
     const t0 = audioCtx.currentTime;
@@ -1308,6 +1320,8 @@ function tickTimers() {
     // Bis zum Antippen alle 4 Sekunden erinnern, höchstens 2 Minuten lang.
     if (x.done && now - (x.beepAt || 0) >= 4000 && now - x.end < 120000) { x.beepAt = now; beep(); }
   }
+  // Klingelt nichts mehr, gibt Cesta die Wiedergabe wieder frei (Musik darf weiterlaufen).
+  if (!c.timers.some(x => x.done && now - x.end < 120000)) setTimeout(() => setRinging(false), 1500);
   if (changed) saveCook();
   renderTimers();
 }
@@ -1325,8 +1339,12 @@ function timerTap(id) {
   if (!x.done && !confirm(t('timerOff'))) return;
   c.timers = c.timers.filter(y => y.id !== id);
   saveCook(); renderTimers();
+  if (!c.timers.some(y => y.done)) setRinging(false);
   if (!c.timers.length) stopTick();
 }
+
+// Nach Neuladen (z. B. App vom Home-Bildschirm neu geöffnet) braucht der Ton wieder eine Berührung: die erste im Kochmodus genügt.
+document.addEventListener('pointerdown', () => { if (state.cook) unlockAudio(); }, true);
 
 // Wischen und Tastatur (iPad mit Tastatur) blättern durch die Schritte.
 let touch0 = null;
