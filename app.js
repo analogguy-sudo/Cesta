@@ -55,8 +55,8 @@ const T = {
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
     missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
     course: 'Gang', allCourses: 'Alle', noCourse: 'Ohne Zuordnung',
-    courses: { starter: 'Vorspeise', main: 'Hauptspeise', dessert: 'Dessert', snack: 'Snack', sauce: 'Sauce' },
-    coursesPl: { starter: 'Vorspeisen', main: 'Hauptspeisen', dessert: 'Desserts', snack: 'Snacks', sauce: 'Saucen' },
+    courses: { starter: 'Vorspeise', tapas: 'Tapa', main: 'Hauptspeise', grill: 'Grill', dessert: 'Dessert', snack: 'Snack', sauce: 'Sauce' },
+    coursesPl: { starter: 'Vorspeisen', tapas: 'Tapas', main: 'Hauptspeisen', grill: 'Grill', dessert: 'Desserts', snack: 'Snacks', sauce: 'Saucen' },
     noRecipesHere: 'Hier gibt es noch keine Rezepte.',
     manageCatalog: '📦 Sortiment verwalten', catalogHint: (p, c) => `${p} Produkte in ${c} Kategorien`, backSettings: 'Einstellungen',
     importRecipe: '⤓ Importieren', importTitle: 'Rezept importieren', importUrl: 'Link zur Rezeptseite', importUrlBtn: 'Von Website laden', or: 'oder',
@@ -119,8 +119,8 @@ const T = {
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
     missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
     course: 'Tipo de plato', allCourses: 'Todas', noCourse: 'Sin tipo',
-    courses: { starter: 'Entrante', main: 'Plato principal', dessert: 'Postre', snack: 'Snack', sauce: 'Salsa' },
-    coursesPl: { starter: 'Entrantes', main: 'Platos principales', dessert: 'Postres', snack: 'Snacks', sauce: 'Salsas' },
+    courses: { starter: 'Entrante', tapas: 'Tapa', main: 'Plato principal', grill: 'Barbacoa', dessert: 'Postre', snack: 'Snack', sauce: 'Salsa' },
+    coursesPl: { starter: 'Entrantes', tapas: 'Tapas', main: 'Platos principales', grill: 'Barbacoa', dessert: 'Postres', snack: 'Snacks', sauce: 'Salsas' },
     noRecipesHere: 'Aquí aún no hay recetas.',
     manageCatalog: '📦 Gestionar productos', catalogHint: (p, c) => `${p} productos en ${c} categorías`, backSettings: 'Ajustes',
     importRecipe: '⤓ Importar', importTitle: 'Importar receta', importUrl: 'Enlace a la receta', importUrlBtn: 'Cargar desde la web', or: 'o',
@@ -134,8 +134,8 @@ const T = {
 };
 const UNITS = ['pack', 'piece', 'kg', 'g', 'l', 'ml', 'bottle', 'can'];
 const RUNITS = ['', 'g', 'kg', 'ml', 'l', 'piece', 'tbsp', 'tsp', 'pinch', 'pack', 'can', 'bunch', 'clove', 'cup'];
-const COURSES = ['starter', 'main', 'dessert', 'snack', 'sauce'];
-const COURSE_ICONS = { starter: '🥗', main: '🍽️', dessert: '🍰', snack: '🥨', sauce: '🥣' };
+const COURSES = ['starter', 'tapas', 'main', 'grill', 'dessert', 'snack', 'sauce'];
+const COURSE_ICONS = { starter: '🥗', tapas: '🫒', grill: '🔥', main: '🍽️', dessert: '🍰', snack: '🥨', sauce: '🥣' };
 const RECIPE_ICONS = '🍲 🥘 🍝 🍜 🍛 🥗 🍕 🥪 🌮 🌯 🍳 🥞 🍔 🍗 🥩 🐟 🍤 🥦 🍚 🥔 🫕 🍰 🧁 🍪 🥧 🍮 🍞 🥤'.split(' ');
 const DEMO = new URLSearchParams(location.search).has('demo');
 
@@ -1008,7 +1008,9 @@ function recipeIcon(name) {
 const COURSE_PATTERNS = [
   ['sauce', /(sauce|sosse|sose\b|salsa|dip\b|dressing|pesto|aioli|alioli|vinaigrette|mayonnaise|mayonesa|chutney|gravy|bechamel|marinade|adobo|mojo)/],
   ['dessert', /(dessert|nachspeise|nachtisch|postre|kuchen|torte|tarta|bizcocho|pudding|flan\b|natilla|helado|\beis\b|mousse|tiramisu|crema catalana|muffin|cookie|keks|galleta|brownie|cheesecake|kaiserschmarrn|susspeise|gebäck|gebaeck|dulce|reposteria)/],
-  ['snack', /(snack|fingerfood|fingerfood|tapa|aperitivo|picoteo|knabber|croqueta|empanadilla|nachos|chips|brotaufstrich|aufstrich|bocadillo|sandwich)/],
+  ['grill', /(grill|bbq|barbecue|barbacoa|parrilla|a la brasa|brasa\b|churrasco|spie(ss|ß)|schaschlik|pinchos? morunos?|brochetas?|kebab|asado argentino)/],
+  ['tapas', /(tapa\b|tapas|pincho|pintxo|montadito|banderilla|croqueta|empanadilla|bravas|al ajillo|albondiga|boquerones|pimientos de padron|chopitos|calamares|pulpo a la gallega|tortillitas|gildas?\b|datteln im speck|speckmantel|con beicon|con bacon)/],
+  ['snack', /(snack|fingerfood|aperitivo|picoteo|knabber|nachos|chips|brotaufstrich|aufstrich|bocadillo|sandwich)/],
   ['starter', /(vorspeise|entrante|primer plato|appetizer|starter|antipasti|suppe|sopa|crema de|salat|ensalada|gazpacho|salmorejo|carpaccio)/],
   ['main', /(hauptspeise|hauptgericht|plato principal|segundo plato|main course|main dish|mittagessen|abendessen|eintopf|guiso|cocido|potaje|auflauf|curry|paella|pasta|lasagn|nudel|spaghetti|pizza|burger|braten|schnitzel|gulasch|frikadelle|risotto|fleisch|carne|fisch|pescado|pollo|hahnchen|lachs|salmon|tortilla de patata|lentejas|garbanzos)/]
 ];
