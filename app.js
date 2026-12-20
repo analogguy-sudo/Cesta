@@ -53,6 +53,10 @@ const T = {
     withThis: 'Dazu', startTimer: x => `⏱ ${x}`, timerRunning: 'Timer läuft schon.', timerDone: x => `⏰ ${x} ist um!`, timerOff: 'Timer beenden?',
     timersRunning: 'Es laufen noch Timer. Kochmodus trotzdem beenden?', confirmDeleteRecipe: x => `Rezept „${x}“ löschen?`,
     missingN: n => n === 1 ? '1 fehlt' : `${n} fehlen`,
+    course: 'Gang', allCourses: 'Alle', noCourse: 'Ohne Zuordnung',
+    courses: { starter: 'Vorspeise', main: 'Hauptspeise', dessert: 'Dessert', snack: 'Snack', sauce: 'Sauce' },
+    coursesPl: { starter: 'Vorspeisen', main: 'Hauptspeisen', dessert: 'Desserts', snack: 'Snacks', sauce: 'Saucen' },
+    noRecipesHere: 'Hier gibt es noch keine Rezepte.',
     manageCatalog: '📦 Sortiment verwalten', catalogHint: (p, c) => `${p} Produkte in ${c} Kategorien`, backSettings: 'Einstellungen',
     importRecipe: '⤓ Importieren', importTitle: 'Rezept importieren', importUrl: 'Link zur Rezeptseite', importUrlBtn: 'Von Website laden', or: 'oder',
     importFile: 'Datei wählen (Foto, PDF, Text)', importFileHint: 'Fotos liest eine Texterkennung – beim ersten Mal lädt sie einige MB.',
@@ -112,6 +116,10 @@ const T = {
     withThis: 'Con', startTimer: x => `⏱ ${x}`, timerRunning: 'El temporizador ya está en marcha.', timerDone: x => `⏰ ¡${x} terminado!`, timerOff: '¿Parar el temporizador?',
     timersRunning: 'Hay temporizadores en marcha. ¿Salir del modo cocina?', confirmDeleteRecipe: x => `¿Eliminar la receta «${x}»?`,
     missingN: n => n === 1 ? 'falta 1' : `faltan ${n}`,
+    course: 'Tipo de plato', allCourses: 'Todas', noCourse: 'Sin tipo',
+    courses: { starter: 'Entrante', main: 'Plato principal', dessert: 'Postre', snack: 'Snack', sauce: 'Salsa' },
+    coursesPl: { starter: 'Entrantes', main: 'Platos principales', dessert: 'Postres', snack: 'Snacks', sauce: 'Salsas' },
+    noRecipesHere: 'Aquí aún no hay recetas.',
     manageCatalog: '📦 Gestionar productos', catalogHint: (p, c) => `${p} productos en ${c} categorías`, backSettings: 'Ajustes',
     importRecipe: '⤓ Importar', importTitle: 'Importar receta', importUrl: 'Enlace a la receta', importUrlBtn: 'Cargar desde la web', or: 'o',
     importFile: 'Elegir archivo (foto, PDF, texto)', importFileHint: 'Las fotos se leen con reconocimiento de texto; la primera vez descarga unos MB.',
@@ -124,6 +132,8 @@ const T = {
 };
 const UNITS = ['pack', 'piece', 'kg', 'g', 'l', 'ml', 'bottle', 'can'];
 const RUNITS = ['', 'g', 'kg', 'ml', 'l', 'piece', 'tbsp', 'tsp', 'pinch', 'pack', 'can', 'bunch', 'clove', 'cup'];
+const COURSES = ['starter', 'main', 'dessert', 'snack', 'sauce'];
+const COURSE_ICONS = { starter: '🥗', main: '🍽️', dessert: '🍰', snack: '🥨', sauce: '🥣' };
 const RECIPE_ICONS = '🍲 🥘 🍝 🍜 🍛 🥗 🍕 🥪 🌮 🌯 🍳 🥞 🍔 🍗 🥩 🐟 🍤 🥦 🍚 🥔 🫕 🍰 🧁 🍪 🥧 🍮 🍞 🥤'.split(' ');
 const DEMO = new URLSearchParams(location.search).has('demo');
 
@@ -142,7 +152,7 @@ const state = {
   tab: store.get('tab') || 'list',
   shopping: store.get('shopping') === '1',
   select: null, household: null, user: null, categories: [], products: new Map(), recipes: new Map(), members: [], invite: null, live: false,
-  recipe: null, portions: {}, cook: (() => { try { return JSON.parse(store.get('cook')) || null; } catch (e) { return null; } })()
+  recipe: null, portions: {}, course: store.get('course') || '', cook: (() => { try { return JSON.parse(store.get('cook')) || null; } catch (e) { return null; } })()
 };
 const t = (k, ...a) => { const v = T[state.lang][k] ?? T.de[k]; return typeof v === 'function' ? v(...a) : v; };
 const label = x => (x && (x[state.lang] || x.de || x.es)) || '';
@@ -679,20 +689,31 @@ function viewRecipes() {
   if (state.recipe) { const r = state.recipes.get(state.recipe); if (r) return viewRecipe(r); state.recipe = null; }
   const q = norm($('#search').value);
   const all = [...state.recipes.values()];
-  const items = all.filter(r => !q || norm(r.de).includes(q) || norm(r.es).includes(q)).sort(byName);
+  const found = all.filter(r => !q || norm(r.de).includes(q) || norm(r.es).includes(q)).sort(byName);
+  const course = COURSES.includes(state.course) ? state.course : '';
+  const items = course ? found.filter(r => r.course === course) : found;
   if (!all.length) return `<div class="empty"><div class="big">📖</div><p><b>${esc(t('emptyRecipes'))}</b><br>${esc(t('emptyRecipesHint'))}</p>
     <div class="actions"><button class="btn primary" data-action="recipe-new">${esc(t('addRecipe'))}</button>
     <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button>
     <button class="btn" data-action="recipe-sample">${esc(t('sampleRecipe'))}</button></div></div>`;
-  return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button>
-      <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button></div>
-    <div class="recipe-grid">${items.map(r => {
+  const count = c => found.filter(r => (c === '' ? true : r.course === c)).length;
+  const chips = `<div class="chips">${['', ...COURSES].map(c => `<button class="chip-btn${c === course ? ' on' : ''}" data-action="course-filter" data-v="${c}">
+      ${c ? COURSE_ICONS[c] + ' ' : ''}${esc(c ? t('coursesPl')[c] : t('allCourses'))} <small>${count(c)}</small></button>`).join('')}</div>`;
+  const card = r => {
       const ings = r.ingredients || [];
       const missing = ings.filter(i => !['stock', 'list'].includes(ingStatus(i))).length;
       const meta = [r.minutes ? '⏱ ' + t('minShort', r.minutes) : '', `${r.servings} ${t('servings')}`, `${ings.length} ${t('ingredients')}`].filter(Boolean).join(' · ');
       return `<button class="recipe-card" data-action="recipe-open" data-id="${r.id}"><span class="recipe-emoji">${esc(r.emoji)}</span>
         <span class="name">${esc(label(r))}<small>${esc(meta)}</small>${ings.length ? `<small class="${missing ? 'warn-text' : 'ok-text'}">${esc(missing ? t('missingN', missing) : t('allThere'))}</small>` : ''}</span></button>`;
-    }).join('')}</div>`;
+  };
+  const grid = list => `<div class="recipe-grid">${list.map(card).join('')}</div>`;
+  // Bei „Alle“ nach Gängen gegliedert, Rezepte ohne Gang zum Schluss.
+  const body = !items.length ? `<p class="muted empty-note">${esc(t('noRecipesHere'))}</p>`
+    : course ? grid(items)
+    : [...COURSES, ''].map(c => [c, items.filter(r => (r.course || '') === c)]).filter(([, l]) => l.length)
+        .map(([c, l]) => `<div class="group"><h2>${esc(c ? COURSE_ICONS[c] + ' ' + t('coursesPl')[c] : t('noCourse'))}</h2>${grid(l)}</div>`).join('');
+  return `<div class="actions"><button class="btn" data-action="recipe-new">${esc(t('addRecipe'))}</button>
+      <button class="btn" data-action="recipe-import">${esc(t('importRecipe'))}</button></div>${chips}${body}`;
 }
 
 function viewRecipe(r) {
@@ -707,7 +728,7 @@ function viewRecipe(r) {
       <button class="link-btn" data-action="recipe-edit" data-id="${r.id}">✎ ${esc(t('editRecipe'))}</button></div>
     <div class="recipe-hero"><div class="big">${esc(r.emoji)}</div><h2>${esc(label(r))}</h2>
       ${other && other !== label(r) ? `<small>${esc(other)}</small>` : ''}
-      ${r.minutes ? `<div class="meta">⏱ ${esc(t('minShort', r.minutes))}</div>` : ''}</div>
+      ${r.course || r.minutes ? `<div class="meta">${[r.course ? COURSE_ICONS[r.course] + ' ' + t('courses')[r.course] : '', r.minutes ? '⏱ ' + t('minShort', r.minutes) : ''].filter(Boolean).map(esc).join(' · ')}</div>` : ''}</div>
     <button class="btn primary start" data-action="cook-start" data-id="${r.id}">${esc(t('startCooking'))}</button>
     <div class="recipe-cols">
     <div class="group"><h2>${esc(t('ingredients'))}</h2><div class="card">
@@ -723,7 +744,8 @@ function viewRecipe(r) {
     </div>`;
 }
 
-const newRecipe = () => ({ id: uid(), household_id: state.household, de: '', es: '', emoji: '🍲', servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '' });
+const newRecipe = () => ({ id: uid(), household_id: state.household, de: '', es: '', emoji: '🍲', course: COURSES.includes(state.course) ? state.course : '',
+  servings: 2, minutes: 0, ingredients: [], steps_de: '', steps_es: '' });
 
 function openRecipe(r, isNew = false) {
   const ingRow = ing => `<div class="ing-row">
@@ -740,6 +762,7 @@ function openRecipe(r, isNew = false) {
     </div>
     <div class="emoji-picks">${RECIPE_ICONS.map(e => `<button type="button" data-remoji="${e}" class="${e === r.emoji ? 'on' : ''}">${e}</button>`).join('')}</div>
     <label>${esc(t('nameEs'))}<input name="es" value="${esc(r.es)}"></label>
+    <label>${esc(t('course'))}<select name="course">${['', ...COURSES].map(c => `<option value="${c}"${c === (r.course || '') ? ' selected' : ''}>${esc(c ? COURSE_ICONS[c] + ' ' + t('courses')[c] : t('noCourse'))}</option>`).join('')}</select></label>
     <div class="two">
       <label>${esc(t('servings'))}<input name="servings" type="number" min="1" inputmode="numeric" value="${r.servings}"></label>
       <label>${esc(t('minutes'))}<input name="minutes" type="number" min="0" inputmode="numeric" value="${r.minutes || ''}"></label>
@@ -768,7 +791,7 @@ function openRecipe(r, isNew = false) {
       return { product_id: p?.id || null, de: p ? p.de : base, es: p ? (p.es || p.de) : base, qty: parseQty(val('qty')), unit: val('unit'), note };
     }).filter(Boolean);
     const de = f.de.value.trim();
-    const next = { ...r, emoji: f.emoji.value.trim() || '🍲', de, es: f.es.value.trim() || de,
+    const next = { ...r, emoji: f.emoji.value.trim() || '🍲', de, es: f.es.value.trim() || de, course: f.course.value,
       servings: Math.max(1, parseInt(f.servings.value, 10) || 1), minutes: Math.max(0, parseInt(f.minutes.value, 10) || 0),
       ingredients, steps_de: f.steps_de.value.trim(), steps_es: f.steps_es.value.trim() };
     sheet.close();
@@ -837,7 +860,7 @@ function openToList(r) {
 
 function createSample() {
   const ing = (qty, unit, de, esName) => { const p = matchProduct(de) || matchProduct(esName); return { product_id: p?.id || null, de: p?.de || de, es: p?.es || esName, qty, unit, note: '' }; };
-  const r = { ...newRecipe(), emoji: '🥘', de: 'Tortilla de patatas', es: 'Tortilla de patatas', servings: 4, minutes: 45,
+  const r = { ...newRecipe(), emoji: '🥘', course: 'main', de: 'Tortilla de patatas', es: 'Tortilla de patatas', servings: 4, minutes: 45,
     ingredients: [ing(600, 'g', 'Kartoffeln', 'Patatas'), ing(6, 'piece', 'Eier', 'Huevos'), ing(1, 'piece', 'Zwiebeln', 'Cebollas'),
       ing(150, 'ml', 'Olivenöl', 'Aceite de oliva'), ing(1, 'pinch', 'Salz', 'Sal')],
     steps_de: [
@@ -918,16 +941,35 @@ function recipeIcon(name) {
     [/steak|rind|ternera|filete|carne/, '🥩'], [/kartoffel|patata/, '🥔'], [/pudding|flan|natilla/, '🍮'], [/muffin|cupcake|magdalena/, '🧁']];
   return (map.find(([re]) => re.test(n + ' ')) || [0, '🍲'])[1];
 }
+// Gang aus Rezeptkategorie, Stichworten oder Namen erraten (de/es/en); sonst ohne Zuordnung.
+const COURSE_PATTERNS = [
+  ['sauce', /(sauce|sosse|sose\b|salsa|dip\b|dressing|pesto|aioli|alioli|vinaigrette|mayonnaise|mayonesa|chutney|gravy|bechamel|marinade|adobo|mojo)/],
+  ['dessert', /(dessert|nachspeise|nachtisch|postre|kuchen|torte|tarta|bizcocho|pudding|flan\b|natilla|helado|\beis\b|mousse|tiramisu|crema catalana|muffin|cookie|keks|galleta|brownie|cheesecake|kaiserschmarrn|susspeise|gebäck|gebaeck|dulce|reposteria)/],
+  ['snack', /(snack|fingerfood|fingerfood|tapa|aperitivo|picoteo|knabber|croqueta|empanadilla|nachos|chips|brotaufstrich|aufstrich|bocadillo|sandwich)/],
+  ['starter', /(vorspeise|entrante|primer plato|appetizer|starter|antipasti|suppe|sopa|crema de|salat|ensalada|gazpacho|salmorejo|carpaccio)/],
+  ['main', /(hauptspeise|hauptgericht|plato principal|segundo plato|main course|main dish|mittagessen|abendessen|eintopf|guiso|cocido|potaje|auflauf|curry|paella|pasta|lasagn|nudel|spaghetti|pizza|burger|braten|schnitzel|gulasch|frikadelle|risotto|fleisch|carne|fisch|pescado|pollo|hahnchen|lachs|salmon|tortilla de patata|lentejas|garbanzos)/]
+];
+function guessCourse(...texts) {
+  for (const text of texts) {
+    const n = norm(text);
+    if (!n) continue;
+    if (/pfannkuchen|crepe|tortita/.test(n)) return 'dessert';
+    const hit = COURSE_PATTERNS.find(([, re]) => re.test(n));
+    if (hit) return hit[0];
+  }
+  return '';
+}
 const cleanStep = s => String(s).replace(/\*\*/g, '').replace(/^\s*(?:\d+[.)]|schritt\s*\d+:?|paso\s*\d+:?)\s*/i, '').trim();
 
-function draftFrom({ name = '', servings = 0, minutes = 0, ingredients = [], steps = [] }) {
+function draftFrom({ name = '', servings = 0, minutes = 0, ingredients = [], steps = [], course = '' }) {
   const title = String(name).trim();
   const text = steps.map(cleanStep).filter(Boolean).join('\n');
-  return { ...newRecipe(), de: title, es: title, emoji: recipeIcon(title), servings: servings || 2, minutes: minutes || 0,
+  return { ...newRecipe(), de: title, es: title, emoji: recipeIcon(title), course: course || guessCourse(title) || (COURSES.includes(state.course) ? state.course : ''),
+    servings: servings || 2, minutes: minutes || 0,
     ingredients: ingredients.map(parseIngredientLine).filter(Boolean),
     steps_de: state.lang === 'es' ? '' : text, steps_es: state.lang === 'es' ? text : '' };
 }
-const fromSchema = r => draftFrom({ name: r.name, servings: parseInt(r.yield, 10) || 0,
+const fromSchema = r => draftFrom({ name: r.name, servings: parseInt(r.yield, 10) || 0, course: guessCourse(r.category, r.name, r.keywords),
   minutes: isoMinutes(r.totalTime) || isoMinutes(r.prepTime), ingredients: r.ingredients || [], steps: r.steps || [] });
 
 // Freier Text: mit Überschriften „Zutaten/Zubereitung“ (de/es), sonst nach Form der Zeilen.
@@ -976,7 +1018,8 @@ function schemaSteps(x) {
   if (x.itemListElement) return schemaSteps(x.itemListElement);
   return [htmlText(x.text || x.name)].filter(Boolean);
 }
-const normSchema = r => ({ name: htmlText(r.name), yield: htmlText([].concat(r.recipeYield || [])[0]), totalTime: r.totalTime || r.cookTime || '', prepTime: r.prepTime || '',
+const normSchema = r => ({ name: htmlText(r.name), category: [].concat(r.recipeCategory || [], r.recipeCourse || []).map(htmlText).join(', '),
+  keywords: htmlText([].concat(r.keywords || []).join(', ')), yield: htmlText([].concat(r.recipeYield || [])[0]), totalTime: r.totalTime || r.cookTime || '', prepTime: r.prepTime || '',
   ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(htmlText).filter(Boolean), steps: schemaSteps(r.recipeInstructions) });
 
 const loaded = {};
@@ -1466,8 +1509,8 @@ function exportBackup() {
     shopping: all.filter(p => p.on_list).map(p => ({ id: p.id, qty: p.list_qty, done: p.done })),
     inventory: all.filter(tracked).map(p => ({ id: p.id, qty: p.stock_qty, unit: p.unit, threshold: p.threshold })),
     categories: cats.map((c, i) => ({ id: i, de: c.de, es: c.es })),
-    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, servings, minutes, ingredients, steps_de, steps_es }) =>
-      ({ id, de, es, emoji, servings, minutes, ingredients, steps_de, steps_es })),
+    recipes: [...state.recipes.values()].map(({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es }) =>
+      ({ id, de, es, emoji, course, servings, minutes, ingredients, steps_de, steps_es })),
     preferences: { language: state.lang, theme: state.theme === 'system' ? 'auto' : state.theme }
   };
   const a = document.createElement('a');
@@ -1499,7 +1542,7 @@ async function importBackup(file) {
   d.products.forEach((p, i) => prodIds.set(p.id, prods[i].id));
   // Rezepte nur ersetzen, wenn die Sicherung welche enthält; Zutaten auf die neuen Produkte umstellen.
   const recipes = Array.isArray(d.recipes) ? d.recipes.map(r => ({ ...newRecipe(), de: r.de || r.es || '?', es: r.es || r.de || '',
-    emoji: r.emoji || '🍲', servings: Math.max(1, +r.servings || 1), minutes: Math.max(0, +r.minutes || 0),
+    emoji: r.emoji || '🍲', course: COURSES.includes(r.course) ? r.course : '', servings: Math.max(1, +r.servings || 1), minutes: Math.max(0, +r.minutes || 0),
     steps_de: r.steps_de || '', steps_es: r.steps_es || '',
     ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map(i => ({ ...i, product_id: prodIds.get(i.product_id) || null })) })) : null;
   try {
@@ -1572,6 +1615,7 @@ document.addEventListener('click', async e => {
     case 'recipe-new': openRecipe(newRecipe(), true); break;
     case 'recipe-sample': createSample(); break;
     case 'recipe-import': openImport(); break;
+    case 'course-filter': state.course = b.dataset.v; store.set('course', state.course || null); render(); break;
     case 'recipe-edit': if (r) openRecipe(r); break;
     case 'recipe-tolist': if (r) openToList(r); break;
     case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;

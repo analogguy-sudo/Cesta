@@ -177,3 +177,9 @@ begin
     alter publication supabase_realtime add table public.cesta_recipes;
   end if;
 end $$;
+
+-- Gang eines Rezepts: '' (ohne), starter, main, dessert, snack, sauce.
+alter table public.cesta_recipes add column if not exists course text not null default '';
+alter table public.cesta_recipes drop constraint if exists cesta_recipes_course_check;
+alter table public.cesta_recipes add constraint cesta_recipes_course_check
+  check (course in ('', 'starter', 'main', 'dessert', 'snack', 'sauce'));

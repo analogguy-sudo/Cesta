@@ -66,6 +66,8 @@ function extract(html: string) {
       prepTime: clean(r.prepTime || ''),
       ingredients: [].concat(r.recipeIngredient || r.ingredients || []).map(clean).filter(Boolean),
       steps: steps(r.recipeInstructions),
+      category: [].concat(r.recipeCategory || [], r.recipeCourse || []).map(clean).filter(Boolean).join(', '),
+      keywords: clean([].concat(r.keywords || []).join(', ')).slice(0, 500),
       image: typeof img === 'string' ? img : img?.url || ''
     };
   }
