@@ -59,6 +59,8 @@ const T = {
     storesIntro: 'Pro Laden die Kategorien in die Reihenfolge bringen, in der ihr durch den Laden geht. Auf der Liste und beim Einkaufen oben den Laden wählen.',
     newStore: 'Neuer Laden', storeName: 'Name', storeNamePh: 'z. B. Mercadona', storeOrder: 'Reihenfolge im Laden',
     storeOrderHint: 'Mit ↑ und ↓ sortieren – was ihr zuerst seht, nach oben.', confirmDeleteStore: x => `Laden „${x}“ löschen?`, standardOrder: 'Standard',
+    voiceHint: 'Sprachsteuerung (Beta): „weiter“, „zurück“, „Timer“, „vorlesen“, „Zutaten“, „stopp“', voiceDenied: 'Kein Zugriff aufs Mikrofon. In den Einstellungen für Safari erlauben.',
+    voiceNoTimer: 'In diesem Schritt gibt es keinen Timer.',
     photoPick: 'Foto', photoRemove: 'Foto entfernen', photoUploading: 'Foto wird hochgeladen …', photoError: 'Das Foto konnte nicht geladen werden.',
     weekPlan: 'Wochenplan', thisWeek: 'Diese Woche', nextWeek: 'Nächste Woche', lastWeek: 'Letzte Woche', today: 'Heute', add: 'Hinzufügen',
     servingsN: n => `${n} Portionen`, planIt: 'Einplanen', planWhen: x => `„${x}“ einplanen`, planAdded: x => `Eingeplant: ${x}`,
@@ -137,6 +139,8 @@ const T = {
     storesIntro: 'Para cada tienda, pon las categorías en el orden en que recorréis la tienda. En la lista y al comprar, elige la tienda arriba.',
     newStore: 'Nueva tienda', storeName: 'Nombre', storeNamePh: 'p. ej. Mercadona', storeOrder: 'Orden en la tienda',
     storeOrderHint: 'Ordena con ↑ y ↓: lo primero que veis, arriba.', confirmDeleteStore: x => `¿Eliminar la tienda «${x}»?`, standardOrder: 'Estándar',
+    voiceHint: 'Control por voz (beta): «siguiente», «atrás», «temporizador», «lee», «ingredientes», «para»', voiceDenied: 'Sin acceso al micrófono. Permítelo en los ajustes de Safari.',
+    voiceNoTimer: 'En este paso no hay temporizador.',
     photoPick: 'Foto', photoRemove: 'Quitar foto', photoUploading: 'Subiendo foto …', photoError: 'No se pudo cargar la foto.',
     weekPlan: 'Menú semanal', thisWeek: 'Esta semana', nextWeek: 'La semana que viene', lastWeek: 'La semana pasada', today: 'Hoy', add: 'Añadir',
     servingsN: n => `${n} raciones`, planIt: 'Planificar', planWhen: x => `Planificar «${x}»`, planAdded: x => `Planificado: ${x}`,
@@ -1579,7 +1583,7 @@ function setCook(c) {
   state.cook = c;
   store.set('cook', c ? JSON.stringify(c) : null);
   keepAwake(!!c || state.shopping);
-  if (c && c.timers?.length) ensureTick(); else if (!c) { stopTick(); setRinging(false); }
+  if (c && c.timers?.length) ensureTick(); else if (!c) { stopTick(); setRinging(false); if (voiceOn) setVoice(false); }
   $('#search').value = ''; $('#suggestions').hidden = true;
   render();
   $('#cook-view').scrollTop = 0; scrollTo(0, 0);
@@ -1615,6 +1619,7 @@ function renderCook() {
   const ings = r.ingredients || [];
   c.page = Math.min(c.page, n + 1);
   $('#cook-title').textContent = label(r);
+  $('#cook-mic').hidden = !voiceAvailable();
   $('#cook-progress').textContent = c.page === 0 ? t('prepare') : c.page <= n ? t('step', c.page, n) : t('enjoy');
   $('#cook-bar').style.width = (100 * c.page / (n + 1)) + '%';
   const ingRow = (ing, i, small) => { const p = ingProduct(ing), got = c.got.includes(i); return `<div class="row${got ? ' done' : ''}">
@@ -1771,6 +1776,91 @@ function timerTap(id) {
 
 // Nach Neuladen (z. B. App vom Home-Bildschirm neu geöffnet) braucht der Ton wieder eine Berührung: die erste im Kochmodus genügt.
 document.addEventListener('pointerdown', () => { if (state.cook) { unlockAudio(); if (state.cook.timers.length) unlockAlarm(); } }, true);
+
+// ---------- Sprachsteuerung (Beta) ----------
+// Erkennt kurze Befehle im Kochmodus. Safari beendet das Zuhören nach Pausen von selbst; solange eingeschaltet, wird neu gestartet.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE = {
+  de: { next: /\b(weiter|nachste[rs]?|vor|okay weiter)\b/, prev: /\b(zuruck|vorherige[rs]?)\b/, timer: /\b(timer|wecker|stoppuhr)\b/,
+        read: /\b(vorlesen|lies|wiederholen|nochmal|noch mal)\b/, stop: /\b(stopp?|aus|ruhe|fertig)\b/, ings: /\b(zutaten)\b/ },
+  es: { next: /\b(siguiente|adelante|sigue)\b/, prev: /\b(atras|anterior|vuelve)\b/, timer: /\b(temporizador|alarma|timer)\b/,
+        read: /\b(lee|leer|repite|repetir|otra vez)\b/, stop: /\b(para|basta|silencio|apaga)\b/, ings: /\b(ingredientes)\b/ }
+};
+let voice = null, voiceOn = false, voiceLast = 0, voiceRestart = 0, speaking = false;
+const voiceAvailable = () => !!Recognition;
+function setVoice(on) {
+  voiceOn = on;
+  const b = $('#cook-mic');
+  if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  if (on) { startListening(); toast(t('voiceHint')); }
+  else { const v = voice; voice = null; try { v?.abort(); } catch (e) {} window.speechSynthesis?.cancel(); speaking = false; }
+}
+function startListening() {
+  if (!voiceOn || speaking || !state.cook) return;
+  const old = voice; voice = null;
+  try { old?.abort(); } catch (e) {}
+  const rec = new Recognition();
+  rec.lang = state.lang === 'es' ? 'es-ES' : 'de-DE';
+  rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      // Umlaute/Akzente weg, damit „zurück“ und „atrás“ sicher passen.
+      const text = norm(e.results[i][0].transcript).replace(/[.,!?¿¡]/g, ' ');
+      if (voiceCommand(text)) { try { rec.abort(); } catch (err) {} return; }
+    }
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { setVoice(false); toast(t('voiceDenied')); }
+  };
+  // Nach Pausen neu starten, aber langsamer, wenn es dauernd sofort endet.
+  rec.onend = () => {
+    if (voice !== rec || !voiceOn || speaking) return;
+    const wait = Date.now() - voiceRestart < 2000 ? 1500 : 250;
+    voiceRestart = Date.now();
+    setTimeout(startListening, wait);
+  };
+  voice = rec;
+  try { rec.start(); } catch (e) { console.warn(e); }
+}
+function voiceCommand(text) {
+  if (Date.now() - voiceLast < 1200) return false;
+  const v = VOICE[state.lang] || VOICE.de, c = state.cook;
+  if (!c) return false;
+  let hit = true;
+  if (v.stop.test(text) && c.timers.some(x => x.done)) { c.timers = c.timers.filter(x => !x.done); saveCook(); renderTimers(); setRinging(false); }
+  else if (v.next.test(text)) cookGo(1);
+  else if (v.prev.test(text)) cookGo(-1);
+  else if (v.timer.test(text)) { const btn = $('#cook-view [data-action=cook-timer-start]'); btn ? btn.click() : toast(t('voiceNoTimer')); }
+  else if (v.read.test(text)) readStep();
+  else if (v.ings.test(text)) readIngredients();
+  else hit = false;
+  if (hit) voiceLast = Date.now();
+  return hit;
+}
+// Vorlesen: währenddessen nicht zuhören, sonst hört sich die App selbst.
+function say(text) {
+  if (!window.speechSynthesis || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = state.lang === 'es' ? 'es-ES' : 'de-DE';
+  speaking = true;
+  const v = voice; voice = null; try { v?.abort(); } catch (e) {}
+  u.onend = u.onerror = () => { speaking = false; startListening(); };
+  speechSynthesis.speak(u);
+}
+function readStep() {
+  const c = state.cook, r = state.recipes.get(c?.id);
+  if (!r) return;
+  const steps = recipeSteps(r);
+  if (c.page === 0) return readIngredients();
+  say(c.page <= steps.length ? `${t('stepN', c.page)}. ${steps[c.page - 1]}` : t('enjoy'));
+}
+function readIngredients() {
+  const c = state.cook, r = state.recipes.get(c?.id);
+  if (!r) return;
+  const f = c.servings / r.servings;
+  say((r.ingredients || []).map(ing => [qtyText(ing, f), ingName(ing)].filter(Boolean).join(' ')).join(', '));
+}
 
 // Wischen und Tastatur (iPad mit Tastatur) blättern durch die Schritte.
 let touch0 = null;
@@ -2195,6 +2285,8 @@ document.addEventListener('click', async e => {
     case 'portions': if (r) { state.portions[r.id] = Math.max(1, portionsFor(r) + d); render(); } break;
     case 'cook-start': if (r) startCooking(r); break;
     case 'cook-close': closeCook(); break;
+    // Antippen schaltet auch Wecker-Ton und Vorlesen frei (iOS erlaubt beides nur nach einer Berührung).
+    case 'cook-mic': unlockAudio(); unlockAlarm(); if (!voiceOn && window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); setVoice(!voiceOn); break;
     case 'cook-next': cookGo(1); break;
     case 'cook-prev': cookGo(-1); break;
     case 'cook-got': { const c = state.cook, i = +b.dataset.i; c.got = c.got.includes(i) ? c.got.filter(x => x !== i) : [...c.got, i]; saveCook(); renderCook(); break; }
