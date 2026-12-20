@@ -1001,7 +1001,7 @@ function recipeIcon(name) {
     [/pizza/, '🍕'], [/pfannkuchen|crepe|tortita|pancake/, '🥞'], [/kuchen|torte|tarta|bizcocho|pastel/, '🍰'], [/curry/, '🍛'], [/paella|arroz|reis|risotto/, '🥘'], [/hahnchen|huhn|pollo/, '🍗'],
     [/fisch|pescado|lachs|salmon|merluza|bacalao/, '🐟'], [/garnele|gamba|langostino/, '🍤'], [/tortilla|omelett|ei |huevo|revuelto/, '🍳'],
     [/keks|cookie|galleta/, '🍪'], [/brot|pan /, '🍞'], [/burger|hamburguesa/, '🍔'], [/taco|burrito|fajita/, '🌮'],
-    [/steak|rind|ternera|filete|carne/, '🥩'], [/kartoffel|patata/, '🥔'], [/pudding|flan|natilla/, '🍮'], [/muffin|cupcake|magdalena/, '🧁']];
+    [/steak|rind|ternera|filete|carne|braten|gulasch|hirsch|wild|reh|asado|estofado|ciervo/, '🥩'], [/kartoffel|patata/, '🥔'], [/pudding|flan|natilla/, '🍮'], [/muffin|cupcake|magdalena/, '🧁']];
   return (map.find(([re]) => re.test(n + ' ')) || [0, '🍲'])[1];
 }
 // Gang aus Rezeptkategorie, Stichworten oder Namen erraten (de/es/en); sonst ohne Zuordnung.
@@ -1022,7 +1022,7 @@ function guessCourse(...texts) {
   }
   return '';
 }
-const cleanStep = s => String(s).replace(/\*\*/g, '').replace(/^\s*(?:\d+[.)]|schritt\s*\d+:?|paso\s*\d+:?)\s*/i, '').trim();
+const cleanStep = s => String(s).replace(/\*\*/g, '').replace(/^\s*(?:\d+\s?[.)]|schritt\s*\d+:?|paso\s*\d+:?)\s*/i, '').replace(/^([^:.]{3,40}):(?=\S)/, '$1: ').replace(/\.{2,}$/, '.').trim();
 
 function draftFrom({ name = '', servings = 0, minutes = 0, ingredients = [], steps = [], course = '' }) {
   const title = String(name).trim();
@@ -1045,29 +1045,56 @@ function fromText(raw) {
     runOn.push(...r.items);
     return r.head ? [r.head] : [];
   });
-  const ING = /^(zutaten|ingredientes|ingredients)\b[^a-z]*$/i, STEP = /^(zubereitung|anleitung|so geht'?s|preparaci[oó]n|elaboraci[oó]n|instrucciones|pasos|modo de preparaci[oó]n|method|instructions|directions)\b[^a-z]*$/i;
-  const servingsM = raw.match(/(?:f[üu]r|para)\s+(\d+)\s*(?:personen|portionen|raciones|personas|porciones|comensales)/i) || raw.match(/(\d+)\s*(?:personen|portionen|raciones|personas|porciones)/i);
-  const minM = raw.match(/(?:gesamtzeit|arbeitszeit|zubereitungszeit|tiempo(?: total)?)\D{0,20}(\d+)\s*min/i);
+  const ING = /^(zutaten|ingredientes|ingredients)\b[^a-z]*$/i, STEP = /^(zubereitung|anleitung(en)?|so geht'?s|preparaci[oó]n|elaboraci[oó]n|instrucciones|pasos|modo de preparaci[oó]n|method|instructions|directions)\b[^a-z]*$/i;
+  // Abschnitte, die weder Zutaten noch Schritte sind (Rezept-Plugins wie WP Recipe Maker, Ausdrucke).
+  const SKIP = /^(kochutensilien|utensilien|k[üu]chenger[äa]te|ger[äa]te|equipment|utensilios|notizen|notes|notas|tipps?|hinweise?|n[äa]hrwerte|n[äa]hrwertangaben|nutrition|informaci[oó]n nutricional|valores nutricionales|disclaimer|k[üu]che|cuisine|cocina|kategorie|categor[íi]a)\b[^a-z]*$/i;
+  const servingsM = raw.match(/(?:f[üu]r|para)\s+(\d+)\s*(?:personen|portionen|raciones|personas|porciones|comensales)/i) || raw.match(/(\d+)\s*(?:person(?:en)?|portion(?:en)?|raciones|personas|porciones)\b/i);
+  // Zeit: „Gesamtzeit 45 Min.“ oder Spaltenköpfe mit den Werten in der nächsten Zeile („4 Std. 30 Min.“) – dann der größte Wert.
+  const mins = s => [...String(s).matchAll(/(\d+)\s*(?:std|stunden?|h|horas?)\.?(?:\s*(\d+)\s*min)?|(\d+)\s*min/gi)].map(m => m[3] ? +m[3] : +m[1] * 60 + (+m[2] || 0));
+  const minM = (() => {
+    const all = raw.split(/\r?\n/), i = all.findIndex(l => /gesamtzeit|arbeitszeit|zubereitungszeit|tiempo total|total time/i.test(l));
+    if (i < 0) return null;
+    const v = mins(all[i].replace(/^.*?(gesamtzeit|arbeitszeit|zubereitungszeit|tiempo total|total time)/i, '')).concat(mins(all[i + 1] || ''));
+    return v.length ? [0, Math.max(...v)] : null;
+  })();
   const name = lines.find(l => !ING.test(l) && !STEP.test(l) && l.length < 100) || '';
   const ingredients = [], stepLines = [];
   const iI = lines.findIndex(l => ING.test(l)), iS = lines.findIndex(l => STEP.test(l));
-  const looksIng = l => l.length < 70 && (/^[-–•*·▪]?\s*(\d|[½¼¾⅓⅔])/.test(l) || /^[-–•*·▪]\s/.test(l)) && !/[.!?]$/.test(l.replace(/\b[a-zäöü]{1,5}\.$/i, ''));
+  const looksIng = l => l.length < 70 && (/^[-–•*·▪]?\s*(\d|[½¼¾⅓⅔])/.test(l) || /^[-–•*·▪]\s/.test(l)) && !/[.!?]$/.test(l.replace(/\b[a-zäöü]{1,5}\.$/i, '')) && !isStep(l);
+  // Nummerierter Schritt: „1. Fleisch vorbereiten …“ (nicht „1 kg …“ oder „1,5 l …“).
+  function isStep(l) { return /^\d{1,2}\s?[.)]\s*[A-Za-zÄÖÜäöüÁÉÍÓÚÑáéíóúñ¿¡]/.test(l) && !/^\d{1,2}\s?\.\s*\d/.test(l); }
+  // Abschnitte zum Überspringen ausblenden, bis zur nächsten Zutaten- oder Schritt-Überschrift.
+  let skipping = false;
+  const skipped = lines.map(l => { if (ING.test(l) || STEP.test(l)) skipping = false; else if (SKIP.test(l)) skipping = true; return skipping || SKIP.test(l); });
+  let stepsStarted = false, lastWasIng = false;
   lines.forEach((l, i) => {
-    if (l === name && i === lines.indexOf(name) || ING.test(l) || STEP.test(l)) return;
+    if (l === name && i === lines.indexOf(name) || ING.test(l) || STEP.test(l) || skipped[i]) return;
     // Angaben zu Portionen und Zeit sind schon ausgewertet und gehören nicht in die Schritte.
     if (l.length < 60 && /(personen|portionen|raciones|personas|porciones|comensales|gesamtzeit|arbeitszeit|zubereitungszeit|tiempo total)/i.test(l) && !/^\d+[.)]\s/.test(l)) return;
     if (iI >= 0 || iS >= 0) {
       const inIng = iI >= 0 && i > iI && (iS < 0 || i < iS || iS < iI);
       const inStep = iS >= 0 && i > iS && (iI < iS || i < iI);
-      if (inIng && !(iS > iI && i > iS)) ingredients.push(l); else if (inStep) stepLines.push(l);
+      const toIng = () => { ingredients.push(l); lastWasIng = true; };
+      const toStep = () => { stepLines.push(l); stepsStarted = true; lastWasIng = false; };
+      if (inIng && !(iS > iI && i > iS)) {
+        // Nummerierte Schritte ohne eigene Überschrift; Fortsetzungszeilen gehören dann auch dazu.
+        if (isStep(l) || (stepsStarted && !looksIng(l))) toStep(); else toIng();
+      } else if (inStep) {
+        // Zutaten, die im Text erst nach der Schritt-Überschrift stehen (Seitenumbruch, Spalten): vor dem ersten Schritt
+        // gelten zutatenförmige Zeilen und kurze Zeilen direkt danach („Salz und Pfeffer“) noch als Zutaten.
+        if (!stepsStarted && !isStep(l) && (looksIng(l) || (lastWasIng && l.length < 40 && !/[.!?:]$/.test(l))) && lines.slice(i + 1).some(isStep)) toIng();
+        else toStep();
+      }
     } else (looksIng(l) ? ingredients : stepLines).push(l);
   });
   ingredients.push(...runOn);
   // Umgebrochene Zeilen (PDF, Foto) wieder zu Schritten zusammenfügen.
   const steps = [];
+  // Sind die Schritte nummeriert, beginnt nur eine Nummer einen neuen Schritt (nicht jedes Satzende).
+  const numbered = stepLines.filter(isStep).length >= 2;
   for (const l of stepLines) {
-    const fresh = /^(\d+[.)]|schritt\s*\d|paso\s*\d|[-–•*·▪])/i.test(l);
-    if (!steps.length || fresh || /[.!?:)]$/.test(steps[steps.length - 1])) steps.push(l);
+    const fresh = /^(\d+\s?[.)]|schritt\s*\d|paso\s*\d|[-–•*·▪])/i.test(l);
+    if (!steps.length || fresh || (!numbered && /[.!?:)]$/.test(steps[steps.length - 1]))) steps.push(l);
     else steps[steps.length - 1] += ' ' + l;
   }
   return draftFrom({ name, servings: +servingsM?.[1] || 0, minutes: +minM?.[1] || 0, ingredients, steps });
@@ -1105,15 +1132,26 @@ async function pdfText(file) {
   const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
   const out = [];
   for (let i = 1; i <= Math.min(pdf.numPages, 20); i++) {
-    const items = (await (await pdf.getPage(i)).getTextContent()).items.filter(x => x.str);
-    let lastY = null, line = '';
+    // Die Textstücke stehen in der PDF nicht unbedingt in Lesereihenfolge (Überschriften zuerst, Spalten durcheinander):
+    // nach Position sortieren, von oben nach unten und von links nach rechts.
+    const items = (await (await pdf.getPage(i)).getTextContent()).items.filter(x => x.str && x.str.trim())
+      .map(x => ({ s: x.str, x: x.transform[4], y: x.transform[5], w: x.width, h: Math.abs(x.transform[3]) || x.height || 10 }))
+      .sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines = [];
     for (const it of items) {
-      const y = Math.round(it.transform[5]);
-      if (lastY !== null && Math.abs(y - lastY) > 3) { out.push(line); line = ''; }
-      line += (line && !line.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
-      lastY = y;
+      const line = lines.find(l => Math.abs(l.y - it.y) <= Math.max(2, Math.min(l.h, it.h) * 0.4));
+      if (line) line.items.push(it); else lines.push({ y: it.y, h: it.h, items: [it] });
     }
-    out.push(line);
+    lines.sort((a, b) => b.y - a.y);
+    for (const l of lines) {
+      let text = '', end = null;
+      for (const it of l.items.sort((a, b) => a.x - b.x)) {
+        // Leerzeichen nur, wo auf der Seite auch Abstand ist (sonst „1 . Fleisch“ oder „wprm _ print“).
+        if (end !== null && it.x - end > it.h * 0.15 && !text.endsWith(' ') && !it.s.startsWith(' ')) text += ' ';
+        text += it.s; end = it.x + it.w;
+      }
+      out.push(text.trim());
+    }
   }
   return out.join('\n');
 }
