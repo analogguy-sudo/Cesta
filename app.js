@@ -924,11 +924,56 @@ function parseIngredientLine(line) {
   if (paren) { note = [note, paren[1].trim()].filter(Boolean).join(', '); s = s.replace(paren[0], ' '); }
   const cut = s.indexOf(',');
   if (cut >= 0) { note = [s.slice(cut + 1).trim(), note].filter(Boolean).join(', '); s = s.slice(0, cut); }
-  const name = s.replace(/\s+/g, ' ').trim();
+  const [name, extra] = trimName(s);
   if (!name) return null;
-  const pluralName = plural.replace(/\s*\([^)]*\)/g, ' ').split(',')[0].replace(/\s+/g, ' ').trim();
+  if (extra) note = [extra, note].filter(Boolean).join(', ');
+  const [pluralName] = trimName(plural.replace(/\s*\([^)]*\)/g, ' ').split(',')[0]);
   const p = matchProduct(pluralName) || matchProduct(name);
   return { product_id: p?.id || null, de: p ? p.de : name, es: p ? (p.es || p.de) : name, qty, unit, note };
+}
+
+// Deutsche Zutaten aus PDFs: „Schweinenacken oder Schweineschulter“, „Fleischbrühe heiß“, „Knoblauch Zehen“.
+// Nach dem großgeschriebenen Namen folgende kleingeschriebene Wörter werden zum Hinweis, eine nachgestellte Einheit fällt weg.
+function trimName(text) {
+  let words = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if (words.length > 1 && UNIT_WORDS[norm(words[words.length - 1]).replace(/\.$/, '')]) words = words.slice(0, -1);
+  if (!words.length || !/^[A-ZÄÖÜ]/.test(words[0])) return [words.join(' '), ''];
+  const k = words.findIndex((w, i) => i > 0 && /^[a-zäöüß]/.test(w));
+  return k > 0 ? [words.slice(0, k).join(' '), words.slice(k).join(' ')] : [words.join(' '), ''];
+}
+
+// Seitenreste aus PDFs und Ausdrucken: Adressen, „Seite 1 von 3“, Druckdatum mit Uhrzeit.
+const stripPageJunk = s => String(s)
+  .replace(/https?:\/\/[^\s]+(?:[ \t]*\?[ \t]*[^\s]+)?/gi, ' ')
+  .replace(/\b(?:seite|p[áa]gina|page)[ \t]+\d+[ \t]+(?:von|de|of)[ \t]+\d+\b/gi, ' ')
+  .replace(/\b\d{1,2}[./]\d{1,2}[./]\d{2,4},?[ \t]*\d{1,2}[ \t]*:[ \t]*\d{2}\b/g, ' ');
+
+// Zutatenliste in einer einzigen Zeile („1000 g Schweinenacken … 800 g Zwiebeln …“), auch am Ende eines Schritts.
+// Liefert den Text davor und die einzelnen Zutaten, oder null.
+const QTY = '(?:\\d+[.,]\\d+|\\d+\\/\\d+|\\d+|[½¼¾⅓⅔])';
+function splitRunOn(line) {
+  const l = line.normalize('NFC');
+  const marks = [];
+  for (const m of l.matchAll(new RegExp(`(^|[\\s;,(])(${QTY})\\s*([^\\s\\d;,()]+)`, 'g'))) {
+    const at = m.index + m[1].length, word = m[3].replace(/\.$/, '');
+    marks.push({ at, unit: !!UNIT_WORDS[norm(word)], upper: /^[A-ZÄÖÜ]/.test(word) });
+  }
+  const units = marks.filter(x => x.unit);
+  for (let i = 0; i + 2 < units.length; i++) {
+    const rest = l.slice(units[i].at), count = units.length - i;
+    // Ohne Semikolons erst ab vier Mengenangaben, damit ein Satz wie „250 ml Milch, 2 EL Zucker und 1 Prise Salz aufkochen“ ein Schritt bleibt.
+    if (count < (rest.split(';').length >= 3 ? 3 : 4)) break;
+    if (rest.length / count > 90 || (rest.match(/[.!?]\s+[A-ZÄÖÜ¿¡]/g) || []).length > 1) continue;
+    let items;
+    if (rest.split(';').length >= 3) items = rest.split(';');
+    else {
+      const cuts = marks.filter(x => x.at > units[i].at && (x.unit || x.upper)).map(x => x.at - units[i].at);
+      items = [0, ...cuts].map((c, j, a) => rest.slice(c, a[j + 1]));
+    }
+    items = items.map(x => x.trim().replace(/[.;,]$/, '').trim()).filter(Boolean);
+    return { head: l.slice(0, units[i].at).trim(), items };
+  }
+  return null;
 }
 
 const isoMinutes = s => { const m = String(s || '').match(/P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/i); return m ? (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
@@ -974,7 +1019,14 @@ const fromSchema = r => draftFrom({ name: r.name, servings: parseInt(r.yield, 10
 
 // Freier Text: mit Überschriften „Zutaten/Zubereitung“ (de/es), sonst nach Form der Zeilen.
 function fromText(raw) {
-  const lines = String(raw).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  raw = stripPageJunk(String(raw).normalize('NFC'));
+  const runOn = [];
+  const lines = raw.split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).flatMap(l => {
+    const r = splitRunOn(l);
+    if (!r) return [l];
+    runOn.push(...r.items);
+    return r.head ? [r.head] : [];
+  });
   const ING = /^(zutaten|ingredientes|ingredients)\b[^a-z]*$/i, STEP = /^(zubereitung|anleitung|so geht'?s|preparaci[oó]n|elaboraci[oó]n|instrucciones|pasos|modo de preparaci[oó]n|method|instructions|directions)\b[^a-z]*$/i;
   const servingsM = raw.match(/(?:f[üu]r|para)\s+(\d+)\s*(?:personen|portionen|raciones|personas|porciones|comensales)/i) || raw.match(/(\d+)\s*(?:personen|portionen|raciones|personas|porciones)/i);
   const minM = raw.match(/(?:gesamtzeit|arbeitszeit|zubereitungszeit|tiempo(?: total)?)\D{0,20}(\d+)\s*min/i);
@@ -992,6 +1044,7 @@ function fromText(raw) {
       if (inIng && !(iS > iI && i > iS)) ingredients.push(l); else if (inStep) stepLines.push(l);
     } else (looksIng(l) ? ingredients : stepLines).push(l);
   });
+  ingredients.push(...runOn);
   // Umgebrochene Zeilen (PDF, Foto) wieder zu Schritten zusammenfügen.
   const steps = [];
   for (const l of stepLines) {
